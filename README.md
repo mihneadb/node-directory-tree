@@ -75,7 +75,7 @@ For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/s
 }
 ```
 
-Returns `null` if the root path does not exist, cannot be read, is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. Unexpected read errors (anything other than the ones listed under Security notes) are thrown.
+Returns `null` if the root path does not exist, cannot be read, is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. Errors from reading a directory other than the ones listed under Security notes (for example `EIO`) are thrown.
 
 ## Options
 
@@ -87,7 +87,7 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | --- | --- | --- | --- |
 | `exclude` | `RegExp \| RegExp[]` | `undefined` | Exclude files and directories whose reported path matches any pattern (normalized first if `normalizePath` is `true`). Falsy values and `[]` are ignored; other non-`RegExp` values throw `TypeError`. |
 | `extensions` | `RegExp` | `undefined` | Include only files whose lowercase extension (e.g. `.js`) matches. Falsy values are ignored; other non-`RegExp` values throw `TypeError`. |
-| `attributes` | `string[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). Prototype, unknown, and function keys are ignored. |
+| `attributes` | `string[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). `__proto__`, `constructor`, `prototype`, unknown keys and methods are ignored. |
 | `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
 | `followSymlinks` | `boolean` | `true` | Follow symlinks (sets `isSymbolicLink: true`) with per-branch cycle detection. Set `false` to skip symlinks. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
@@ -104,7 +104,7 @@ const tree = dirTree('./src', {
 
 ### Callbacks
 
-`onEachFile` runs for each included file and `onEachDirectory` runs for each included directory (after `children` and `attributes` are set). Both receive `(item, path, stats)`:
+`onEachFile` runs for each included file and `onEachDirectory` runs for each included directory, after its `children` and `attributes` are set. Both receive `(item, path, stats)`:
 
 - `item`: the node object (`path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, and any requested `attributes`)
 - `path`: the reported path string (normalized if `normalizePath` is `true`)
@@ -185,6 +185,7 @@ npx directory-tree ./src -e "node_modules|\.git" --depth 1 -o ./tree.json
 Output of `directory-tree --help`:
 
 ```
+
 directory-tree
 
   Generate a JSON representation of a directory tree.
@@ -252,7 +253,7 @@ Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)
 
 The package declares Node.js `>=10.0`. CI runs Node 20, 22 and 24 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
 
-Planned for the next major release: a Node 22 floor and `followSymlinks` defaulting to `false`. Breaking changes will be announced first with a deprecation notice in a minor release. Users on older Node versions can stay on the `3.x` line.
+Planned for the next major release: a Node 22 floor and `followSymlinks` defaulting to `false`. Both will be announced first with a deprecation notice in a minor release. Users on older Node versions can stay on the `3.x` line.
 
 Release notes and migration notes live in [CHANGELOG.md](./CHANGELOG.md).
 
