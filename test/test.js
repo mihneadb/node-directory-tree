@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const expect = require('chai').expect;
 const dirtree = require('../lib/directory-tree');
 const testTree = require('./fixture.js');
@@ -220,5 +223,77 @@ describe('directoryTree', () => {
     expect(anotherDir.size).to.be.a('number');
     expect(anotherDir.size).to.be.greaterThan(0);
   })
+
+  describe('safeReadDirSync error handling', () => {
+    let tmpDir;
+
+    function withStubbedReaddirSync(targetPath, errorCode, fn) {
+      const originalReaddirSync = fs.readdirSync;
+      const resolvedTarget = path.resolve(targetPath);
+      fs.readdirSync = function (dirPath, ...args) {
+        if (path.resolve(dirPath) === resolvedTarget) {
+          const err = new Error(`Simulated ${errorCode}`);
+          err.code = errorCode;
+          throw err;
+        }
+        return originalReaddirSync.apply(this, [dirPath, ...args]);
+      };
+      try {
+        return fn();
+      } finally {
+        fs.readdirSync = originalReaddirSync;
+      }
+    }
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-f09-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    ['ENOENT', 'ENOTDIR', 'EBUSY'].forEach((code) => {
+      it(`should ignore directory when readdirSync fails with ${code}`, () => {
+        const racedDir = path.join(tmpDir, 'raced_dir');
+        const siblingFile = path.join(tmpDir, 'keep.txt');
+        fs.mkdirSync(racedDir);
+        fs.writeFileSync(siblingFile, 'hello');
+
+        withStubbedReaddirSync(racedDir, code, () => {
+          expect(dirtree(racedDir)).to.equal(null);
+
+          const tree = dirtree(tmpDir, { attributes: ['type'] });
+          expect(tree).to.be.an('object');
+          expect(tree.children.map(c => c.name)).to.deep.equal(['keep.txt']);
+        });
+      });
+    });
+
+    it('should rethrow unexpected errors from readdirSync (e.g. EMFILE)', () => {
+      const failingDir = path.join(tmpDir, 'failing_dir');
+      fs.mkdirSync(failingDir);
+
+      withStubbedReaddirSync(failingDir, 'EMFILE', () => {
+        let directErr;
+        try {
+          dirtree(failingDir);
+        } catch (err) {
+          directErr = err;
+        }
+        expect(directErr).to.be.an('error');
+        expect(directErr.code).to.equal('EMFILE');
+
+        let parentErr;
+        try {
+          dirtree(tmpDir);
+        } catch (err) {
+          parentErr = err;
+        }
+        expect(parentErr).to.be.an('error');
+        expect(parentErr.code).to.equal('EMFILE');
+      });
+    });
+  });
 
 });
