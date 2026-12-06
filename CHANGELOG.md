@@ -2,6 +2,10 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 3.6.4
+
+- Docs: README corrected (callback arguments, `extensions` semantics, `exclude` on files, `followSymlinks`, `attributes`, `size`, TypeScript example) and CHANGELOG added. No runtime changes.
+
 ## 3.6.3
 
 - Fixed: `exclude` and `extensions` patterns with the `g` or `y` flag no longer skip or misreport entries (matching is stateful on a shared RegExp); they now run on a per-call copy.
