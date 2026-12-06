@@ -5,7 +5,7 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 ## Unreleased
 
 - Removed all runtime dependencies. CLI parsing and JSON output are unchanged.
-- Changed: help text is plain (no ANSI styling, including in color-capable terminals), and an absurdly long short-option cluster reports `Unknown option` instead of a stack overflow. Exit codes are the same.
+- Changed: help text is plain (no ANSI styling, including in color-capable terminals) and uses a fixed 80-column layout, and an absurdly long short-option cluster reports `Unknown option` instead of a stack overflow. Exit codes are the same.
 
 ## 3.6.6
 
