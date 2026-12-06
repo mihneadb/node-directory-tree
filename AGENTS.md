@@ -20,3 +20,10 @@ npm run verify
 - Do not add runtime `dependencies` without maintainer OK. Keep `package.json` `files` limited to `bin/`, `lib/`, and `index.d.ts`.
 - Pin every GitHub Action to a full commit SHA with a `# vX.Y.Z` comment and least-privilege `permissions:`.
 - Public repo: never commit secrets, tokens, private paths, or hostnames.
+
+## Releasing
+
+The owner dispatches the Publish to npm workflow with an existing bare version
+tag such as `3.7.0` that matches `package.json`. Enable `confirm_publish` to publish
+as the repository owner; the publish job is also meant to wait for approval in the `npm-publish` environment, which only gates once the owner has added required reviewers there. The default is a dry run without OIDC.
+Agents never publish.
