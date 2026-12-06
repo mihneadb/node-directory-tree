@@ -81,6 +81,18 @@ dirTree('./test/test_data', { attributes: ['__proto__'] });
 // @ts-expect-error unknown attribute names are rejected
 dirTree('./test/test_data', { attributes: ['nonexistent'] });
 
+const confinedTree = dirTree('./test/test_data', { stayInRoot: true });
+const cappedTree = dirTree('./test/test_data', { maxEntries: 2 });
+const truncated: boolean | undefined = cappedTree.truncated;
+// @ts-expect-error stayInRoot takes a boolean
+dirTree('./test/test_data', { stayInRoot: 'true' });
+// @ts-expect-error maxEntries takes a number
+dirTree('./test/test_data', { maxEntries: '2' });
+// @ts-expect-error an untruncated result can omit truncated
+const alwaysTruncated: boolean = cappedTree.truncated;
+
+void [confinedTree, truncated, alwaysTruncated];
+
 const withMultiExclude: dirTree.DirectoryTree = dirTree('./test/test_data', {
   exclude: [/some_dir/, /another_dir/],
 });

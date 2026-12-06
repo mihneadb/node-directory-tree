@@ -91,6 +91,8 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | `attributes` | `string[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). `__proto__`, `constructor`, `prototype`, unknown keys and methods are ignored. |
 | `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
 | `followSymlinks` | `boolean` | `true` | Follow symlinks (sets `isSymbolicLink: true`) with per-branch cycle detection. Set `false` to skip symlinks. |
+| `stayInRoot` | `boolean` | `false` | With `followSymlinks`, skip symlinks whose real target is outside the root's real path (or cannot be resolved). If the root is itself a symlink, its target is the boundary. |
+| `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root, counted in `readdir` order. Positive safe integer; other values throw `TypeError`. When entries are omitted the root gets `truncated: true`, and with the `size` attribute, directories cut short (and their parents) get `size: undefined`. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
 
 ```js
@@ -246,7 +248,8 @@ Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)
 
 ## Security notes
 
-- **Symlinks:** `followSymlinks` defaults to `true`, so symlinks can leave the root directory (cycles are broken per branch, but external targets are still read). Pass `{ followSymlinks: false }` for untrusted directories.
+- **Symlinks:** `followSymlinks` defaults to `true`, so symlinks can leave the root directory (cycles are broken per branch, but external targets are still read). Pass `{ followSymlinks: false }` for untrusted directories, or `{ stayInRoot: true }` to keep following symlinks that stay inside the root (the check uses `path.relative`, Windows case handling is best effort, and concurrent changes to the filesystem can race it).
+- **Large trees:** `maxEntries` bounds how many entries the walk includes; filtered entries are still inspected as needed to detect truncation.
 - **Regular expressions (ReDoS):** `exclude` and `extensions` run as given—`exclude` against each entry's full path (which can be long in deep trees) and `extensions` against file extensions. Avoid untrusted patterns, including untrusted CLI `--exclude` input. Patterns with `g` or `y` flags run on a per-call copy with `lastIndex` reset.
 - **Unreadable and special entries:** Unreadable or vanished directories (`EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, `EBUSY`), broken symlinks, entries where `lstat` fails, and device/FIFO/socket files are skipped. Files that can be `lstat`-ed are still listed even if their contents are unreadable.
 
