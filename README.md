@@ -53,35 +53,38 @@ The default attributes are `[name, path]` for Files and `[name, path, children]`
 A callback function can be executed with each file that matches the extensions provided:
 
 ```js
-const PATH = require('path');
-const dirTree = require('directory-tree');
+const dirTree = require("directory-tree");
 
-const tree = dirTree('./test/test_data', {extensions:/\.txt$/}, (item, PATH, stats) => {
-  console.log(item);
+const tree = dirTree("./test/test_data", { extensions: /\.txt$/ }, (item, path, stats) => {
+  console.log(item, path);
 });
 ```
 
-The callback function takes the directory item (has path, name, size, and extension) and an instance of [node path](https://nodejs.org/api/path.html) and an instance of [node FS.stats](https://nodejs.org/api/fs.html#fs_class_fs_stats).
+The callback receives the item (`path` and `name`, plus `children` for directories and any requested `attributes`), the item's path string (normalized if `normalizePath` is `true`), and an [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) object.
 
 You can also pass a callback function for directories:
-```js
-const PATH = require('path');
-const dirTree = require('directory-tree');
 
-const tree = dirTree('./test/test_data', {extensions:/\.txt$/}, null, (item, PATH, stats) => {
-  console.log(item);
+```js
+const dirTree = require("directory-tree");
+
+const tree = dirTree("./test/test_data", { extensions: /\.txt$/ }, null, (item, path, stats) => {
+  console.log(item, path);
 });
 ```
 
 ## Options
 
-`exclude` : `RegExp|RegExp[]` - A RegExp or an array of RegExp to test for exclusion of directories.
+`exclude` : `RegExp | RegExp[]` - A RegExp or an array of RegExp tested against each file and directory's full reported path (normalized if `normalizePath` is `true`); matching entries are excluded.
 
-`extensions` : `RegExp` - A RegExp to test for exclusion of files with the matching extension.
+`extensions` : `RegExp` - A RegExp matched against each file's lowercase extension; only matching files are included.
 
-`attributes` : `string[]` - Array of [FS.stats](https://nodejs.org/api/fs.html#fs_class_fs_stats) attributes.
+`exclude` and `extensions` accept a `RegExp` (or `RegExp[]` for `exclude`); falsy values are ignored and any other truthy value throws a `TypeError`. Global (`g`) and sticky (`y`) patterns run on a per-call copy with `lastIndex` reset before each match, leaving the caller's `RegExp` unchanged. Patterns run as given—and `exclude` matches full paths, which can be long in deep trees—so avoid untrusted input that could cause ReDoS.
 
-`normalizePath` : `Boolean` - If true, Windows style paths will be normalized to UNIX style paths (/ instead of \\).
+`attributes` : `string[]` - Array of [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data keys (non-function properties) to include, plus `'type'` (`'file'` or `'directory'`) and `'extension'` (files only).
+
+`normalizePath` : `boolean` - If `true`, Windows-style paths are normalized to UNIX-style paths (`/` instead of `\`).
+
+`followSymlinks` : `boolean` - If `true` (default), symbolic links are followed (marked with `isSymbolicLink: true`, with cycle detection). If `false`, symbolic links are skipped.
 
 `depth` : `number` - Limits directory traversal to the specified depth level. When combined with `size`, directories at the depth limit have `size: undefined` (see "Using size with depth" below).
 
@@ -168,14 +171,14 @@ photos
 
 ## Using size with depth
 
-The `size` attribute can be used together with the `depth` option, but with an important caveat:
+Directory `size` is the sum of the entries included in `children`. Entries omitted by `exclude`, `extensions`, `followSymlinks: false`, or unreadable/vanished directories are left out of the parent's `size`, which stays a numeric sum of the remaining children.
 
-**When depth limiting is active:**
+When `depth` is set:
 - **Files** always have accurate sizes
-- **Directories at the depth limit** (whose children are not traversed) will have `size: undefined`
-- **Parent directories** containing depth-limited directories will also have `size: undefined`
+- **Directories at the depth limit** (whose children are not traversed) have `size: undefined`
+- **Parent directories** containing depth-limited directories also have `size: undefined`
 
-This is because directory sizes are calculated by recursively summing all child sizes. When depth limits prevent full traversal, the size would be incomplete and potentially misleading, so `undefined` is returned instead.
+When `depth` prevents full traversal, `undefined` is returned instead of an incomplete sum.
 
 **Example:**
 
@@ -229,30 +232,29 @@ The result will be:
 **Note:** When serializing to JSON (e.g., `JSON.stringify(tree)`), `undefined` values are omitted. Properties with `undefined` will not appear in the JSON string.
 
 ## Adding custom fields
-You can easily extend a `DirectoryTree` object with custom fields by adding them to the custom field.
-For example add an `id` based on the path of a `DirectoryTree` object for each directory and file like so:
-```
+
+You can attach custom data to each `DirectoryTree` node via `item.custom`:
+
+```ts
 import { createHash } from 'crypto';
-import * as directoryTree from 'directory-tree';
-import { DirectoryTree, DirectoryTreeOptions, DirectoryTreeCallback } from 'directory-tree';
+import directoryTree = require('directory-tree');
 
-const callback: DirectoryTreeCallback = (
-            item: DirectoryTree,
-            path: string
-        ) => {
-            item.custom = {id: createHash('sha1').update(path).digest('base64')};
-        };
+interface CustomFields {
+  id: string;
+}
 
-const dirTree: DirectoryTree & { id?: string } = directoryTree(
-    "<your-directory-path>",
-    {},
-    callback,
-    callback
+const callback: directoryTree.DirectoryTreeCallback<CustomFields> = (item, path) => {
+  item.custom = { id: createHash('sha1').update(path).digest('base64') };
+};
+
+const tree: directoryTree.DirectoryTree<CustomFields> = directoryTree(
+  '<your-directory-path>',
+  {},
+  callback,
+  callback
 );
 
-// to explore the object with the new custom fields
-console.log(JSON.stringify(dirTree, null, 2));
-
+console.log(JSON.stringify(tree, null, 2));
 ```
 
 ## Note

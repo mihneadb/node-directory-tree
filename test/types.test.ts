@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import dirTree = require('..');
 
 // Basic invocation and return type properties
@@ -50,6 +51,23 @@ const withCallbacks = dirTree<FileMeta, DirMeta>(
 const customTag: string | undefined = withCallbacks.custom?.tag;
 const customCount: number | undefined = withCallbacks.custom?.count;
 
+// README custom fields example
+interface CustomFields {
+  id: string;
+}
+
+const customCallback: dirTree.DirectoryTreeCallback<CustomFields> = (item, itemPath) => {
+  item.custom = { id: createHash('sha1').update(itemPath).digest('base64') };
+};
+
+const customTree: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  {},
+  customCallback,
+  customCallback
+);
+const customId: string | undefined = customTree.custom?.id;
+
 void [
   treePath,
   treeName,
@@ -62,4 +80,5 @@ void [
   withMultiExclude,
   customTag,
   customCount,
+  customId,
 ];
