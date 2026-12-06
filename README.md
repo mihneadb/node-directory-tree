@@ -257,6 +257,8 @@ const tree: directoryTree.DirectoryTree<CustomFields> = directoryTree(
 console.log(JSON.stringify(tree, null, 2));
 ```
 
+Bundled types (`index.d.ts`) accept `null` for skipped callbacks and include optional `fs.Stats` data properties on `DirectoryTree`.
+
 ## Note
 
 Device, FIFO and socket files are ignored.

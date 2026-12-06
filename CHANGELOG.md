@@ -2,6 +2,10 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+- Types: `onEachFile` and `onEachDirectory` now accept `null`, `DirectoryTree` includes optional non-function `fs.Stats` data properties, and `options.attributes` excludes `fs.Stats` method names.
+
 ## 3.6.5
 
 - Fixed: the CLI reports errors on stderr as one `Error: ...` line and exits with code 1 (unknown flags, missing path, unreadable or nonexistent path, invalid `--exclude` regex, `--depth` that is not a non-negative integer, missing option values, unwritable `--output`). Previously these printed to stdout, exited 0, or crashed with a stack trace.
