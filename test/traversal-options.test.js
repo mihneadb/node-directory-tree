@@ -69,7 +69,60 @@ describe('traversal options', () => {
       expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
     });
 
-    it('skips a link when its realpath lookup fails', () => {
+    it('uses native realpath for the root and followed links when available', () => {
+      const realpathSync = fs.realpathSync;
+      const lookups = [];
+      fs.realpathSync = () => { throw new Error('expected native realpath'); };
+      fs.realpathSync.native = entry => {
+        lookups.push(entry);
+        return realpathSync.native(entry);
+      };
+
+      try {
+        const tree = dirTree(root, { stayInRoot: true });
+        expect(tree.children.map(child => child.name)).to.include('inside-link');
+        expect(lookups[0]).to.equal(root);
+        expect(lookups).to.include(path.join(root, 'inside-link'));
+      } finally {
+        fs.realpathSync = realpathSync;
+      }
+    });
+
+    it('reads a symlink chain through its real target and reports the alias paths', () => {
+      const chain = path.join(root, 'chain');
+      fs.symlinkSync(path.join(root, 'inside-link'), chain, 'dir');
+      fs.writeFileSync(path.join(root, '..inside', 'ignored.txt'), 'ignored');
+      const target = fs.realpathSync.native(chain);
+      const calls = { lstatSync: [], statSync: [], readdirSync: [] };
+      const originals = {};
+      for (const name of Object.keys(calls)) {
+        originals[name] = fs[name];
+        fs[name] = (entry, ...args) => {
+          calls[name].push(entry);
+          return originals[name](entry, ...args);
+        };
+      }
+
+      try {
+        const files = [];
+        const directories = [];
+        const tree = dirTree(root, { stayInRoot: true, exclude: /chain[/\\]ignored\.txt$/ },
+          (_item, entry) => files.push(entry), (_item, entry) => directories.push(entry));
+        const link = tree.children.find(child => child.name === 'chain');
+        const reportedFile = path.join(chain, 'kept.txt');
+        expect(link.path).to.equal(chain);
+        expect(link.children.map(child => child.path)).to.deep.equal([reportedFile]);
+        expect(files).to.include(reportedFile);
+        expect(directories).to.include(chain);
+        expect(calls.statSync).to.include(target).and.not.include(chain);
+        expect(calls.readdirSync).to.include(target).and.not.include(chain);
+        expect(calls.lstatSync).to.include(path.join(target, 'kept.txt')).and.not.include(reportedFile);
+      } finally {
+        Object.assign(fs, originals);
+      }
+    });
+
+    it('falls back to JS realpath and skips a link it cannot resolve', () => {
       const realpathSync = fs.realpathSync;
       fs.realpathSync = function (entry, ...args) {
         if (entry === path.join(root, 'inside.txt')) throw new Error('realpath failed');
@@ -83,6 +136,30 @@ describe('traversal options', () => {
         fs.realpathSync = realpathSync;
       }
     });
+  });
+
+  it('rejects a differently cased root prefix even with Windows path semantics', () => {
+    const root = path.join(temp, 'root');
+    const link = path.join(root, 'link.txt');
+    const target = path.join(temp, 'ROOT', 'file.txt');
+    fs.mkdirSync(root);
+    fs.writeFileSync(link, 'file');
+    const fileStats = fs.statSync(link);
+    const { lstatSync, realpathSync, statSync } = fs;
+    const relative = path.relative;
+
+    fs.lstatSync = entry => entry === link ? { isSymbolicLink: () => true } : lstatSync(entry);
+    fs.realpathSync = entry => entry === link ? target : entry;
+    fs.realpathSync.native = fs.realpathSync;
+    fs.statSync = () => fileStats;
+    path.relative = path.win32.relative;
+
+    try {
+      expect(dirTree(root, { stayInRoot: true }).children).to.deep.equal([]);
+    } finally {
+      path.relative = relative;
+      Object.assign(fs, { lstatSync, realpathSync, statSync });
+    }
   });
 
   describe('maxEntries', () => {
