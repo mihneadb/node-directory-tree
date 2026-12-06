@@ -21,8 +21,8 @@ function runCli(args) {
 function expectCliError(result, pattern) {
   expect(result.status).to.equal(1);
   expect(result.stdout).to.equal('');
+  expect(result.stderr).to.match(/^Error: [^\r\n]+\r?\n$/);
   expect(result.stderr.trim()).to.match(pattern);
-  expect(result.stderr).to.not.include('\n    at ');
 }
 
 describe('CLI (bin/index.js)', () => {
@@ -117,16 +117,41 @@ describe('CLI (bin/index.js)', () => {
     }
   });
 
-  it('fails with exit 1 and a single-line error on invalid --exclude regex', () => {
-    const res = runCli([tmpDir, '--exclude', '[']);
-    expectCliError(res, /invalid --exclude/i);
-    expect(res.stderr.trim().split('\n')).to.have.lengthOf(1);
+  it('fails with exit 1 on invalid --exclude regex', () => {
+    expectCliError(runCli([tmpDir, '--exclude', '[']), /invalid --exclude/i);
+  });
+
+  it('fails with exit 1 when --exclude has no value', () => {
+    expectCliError(runCli([tmpDir, '-e']), /--exclude requires/i);
+    expectCliError(runCli([tmpDir, '--exclude']), /--exclude requires/i);
+  });
+
+  it('fails with exit 1 when --exclude matches the root path', () => {
+    expectCliError(
+      runCli([tmpDir, '--exclude', path.basename(tmpDir)]),
+      /unable to build tree/i
+    );
+  });
+
+  it('fails with exit 1 when --attributes has no value', () => {
+    expectCliError(runCli([tmpDir, '--attributes']), /--attributes requires/i);
+  });
+
+  it('fails with exit 1 when --output has no value or is empty', () => {
+    for (const args of [['-o'], ['--output'], ['-o', ''], ['--output', '']]) {
+      expectCliError(runCli([tmpDir, ...args]), /--output requires/i);
+    }
   });
 
   it('fails with exit 1 when --depth is not a non-negative integer', () => {
     for (const bad of [['-d', '-1'], ['-d', '1.5'], ['-d', 'abc'], ['-d', ''], ['-d']]) {
       expectCliError(runCli([tmpDir, ...bad]), /--depth.*non-negative integer/i);
     }
+  });
+
+  it('emits a single-line error when input contains newlines', () => {
+    expectCliError(runCli([tmpDir, '-d', '1\n2']), /--depth.*non-negative integer/i);
+    expectCliError(runCli([tmpDir, '--exclude', '[\n']), /invalid --exclude/i);
   });
 
   it('fails with exit 1 when output file cannot be written', () => {

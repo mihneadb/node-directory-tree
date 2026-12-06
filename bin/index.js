@@ -70,7 +70,8 @@ const usageNotes = [
 ];
 
 function fail(message) {
-  console.error(`Error: ${message}`);
+  const singleLine = String(message).replace(/[\r\n]+/g, ' ').trim();
+  console.error(`Error: ${singleLine}`);
   process.exitCode = 1;
 }
 
@@ -94,9 +95,9 @@ if (!options.path) {
 
 let depth;
 if (options.depth !== undefined) {
-  const parsed = options.depth !== null && /^\d+$/.test(options.depth) ? Number(options.depth) : NaN;
+  const parsed = /^\d+$/.test(options.depth) ? Number(options.depth) : NaN;
   if (!Number.isSafeInteger(parsed)) {
-    fail(`--depth must be a non-negative integer (${options.depth === null ? 'missing value' : `"${options.depth}"`})`);
+    fail(`--depth must be a non-negative integer (${options.depth === null ? 'missing value' : JSON.stringify(options.depth)})`);
     return;
   }
   depth = parsed;
@@ -140,13 +141,13 @@ try {
     attributes: options.attributes ? options.attributes.split(',') : undefined,
   });
 
-  if (result === null && !(exclude && exclude.test(options.path))) {
-    fail(`unable to read path "${options.path}"`);
+  if (result === null) {
+    fail(`unable to build tree for path ${JSON.stringify(options.path)}`);
     return;
   }
 
   const resultString = JSON.stringify(result, null, options.pretty ? '  ' : '');
-  if (options.output !== undefined) {
+  if (options.output) {
     fs.writeFileSync(options.output, resultString);
   } else {
     console.log(resultString);
