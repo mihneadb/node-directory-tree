@@ -4,7 +4,13 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 
 ## Unreleased
 
-- Internal: Add a manual npm Trusted Publishing workflow with a dry-run default.
+### Added
+
+- Deprecation warnings for the 4.0.0 symlink and Node.js changes. See [MIGRATION.md](MIGRATION.md).
+
+### Internal
+
+- Add a manual npm Trusted Publishing workflow with a dry-run default.
 
 ## 3.6.8
 

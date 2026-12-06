@@ -254,7 +254,7 @@ Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)
 
 The package declares Node.js `>=10.0`. CI runs Node 20, 22 and 24 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
 
-Planned for the next major release: a Node 22 floor and `followSymlinks` defaulting to `false`. Both will be announced first with a deprecation notice in a minor release. Users on older Node versions can stay on the `3.x` line.
+Planned for 4.0.0: a Node 22 floor, `followSymlinks` defaulting to `false`, and skipping symlinks to ancestor directories. 3.x emits a one-time `DeprecationWarning` (codes `DIRTREE_DEP001`–`DIRTREE_DEP003`) when your usage is affected; see [MIGRATION.md](./MIGRATION.md). Users on older Node versions can stay on the `3.x` line.
 
 Release notes and migration notes live in [CHANGELOG.md](./CHANGELOG.md).
 
