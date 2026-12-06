@@ -14,7 +14,7 @@ const symlinkTree = require('./fixtureSymlink');
 describe('directoryTree', () => {
 
   it('should not crash with empty options', () => {
-    const tree = dirtree('./test/test_data');
+    dirtree('./test/test_data');
   });
 
   it('should return an Object', () => {
@@ -30,10 +30,10 @@ describe('directoryTree', () => {
   });
 
   it('should execute a callback function for each file with no specified extensions', () => {
-    let number_of_files =  7;
+    const number_of_files =  7;
     let callback_executed_times = 0;
 
-    const tree = dirtree('./test/test_data', { followSymlinks: false }, function(item, PATH) {
+    dirtree('./test/test_data', { followSymlinks: false }, function() {
       callback_executed_times++;
     });
 
@@ -41,10 +41,10 @@ describe('directoryTree', () => {
   });
 
   it('should execute a callback function for each directory', () => {
-    let number_of_directories = 4;
+    const number_of_directories = 4;
     let callback_executed_times = 0;
 
-    const tree = dirtree('./test/test_data', { followSymlinks: false }, null, function(item, PATH) {
+    dirtree('./test/test_data', { followSymlinks: false }, null, function() {
       callback_executed_times++;
     });
 
@@ -52,10 +52,10 @@ describe('directoryTree', () => {
   });
 
   it('should execute a callback function for each file with specified extensions', () => {
-    let number_of_files =  6;
+    const number_of_files =  6;
     let callback_executed_times = 0;
 
-    const tree = dirtree('./test/test_data', {extensions:/\.txt$/, followSymlinks: false }, function(item, PATH) {
+    dirtree('./test/test_data', {extensions:/\.txt$/, followSymlinks: false }, function() {
       callback_executed_times++;
     });
     expect(callback_executed_times).to.equal(number_of_files);
@@ -79,7 +79,7 @@ describe('directoryTree', () => {
   it('should not swallow exceptions thrown in the callback function', () => {
     const error = new Error('Something happened!');
     const badFunction = function () {
-      dirtree('./test/test_data', {extensions:/\.txt$/}, function(item) {
+      dirtree('./test/test_data', {extensions:/\.txt$/}, function() {
         throw error;
       });
     }
