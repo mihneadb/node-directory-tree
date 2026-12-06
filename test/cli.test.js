@@ -75,8 +75,80 @@ describe('CLI (bin/index.js)', () => {
     }
   });
 
+  it('supports inline values containing equals signs and leading dashes', () => {
+    const outFile = path.join(tmpDir, 'eq=out.json');
+    try {
+      const res = runCli([
+        '--path=' + tmpDir,
+        '--depth=1',
+        '--exclude=--pretty',
+        '--attributes=size,type',
+        '--output=' + outFile,
+      ]);
+      expect(res.status).to.equal(0);
+      expect(res.stdout).to.equal('');
+      expect(res.stderr).to.equal('');
+
+      const written = fs.readFileSync(outFile, 'utf8');
+      expect(written).to.not.include('\n');
+      const tree = JSON.parse(written);
+      expect(tree.type).to.equal('directory');
+      expect(tree.children.find((child) => child.name === 'a.txt').size).to.equal(5);
+      expect(tree.children.find((child) => child.name === 'sub').children).to.equal(undefined);
+    } finally {
+      fs.rmSync(outFile, { force: true });
+    }
+  });
+
+  it('distinguishes empty, invalid and unexpected inline values', () => {
+    for (const arg of ['--depth=', '--depth=-1']) {
+      expectCliError(runCli([tmpDir, arg]), /--depth.*non-negative integer/i);
+    }
+    expectCliError(runCli([tmpDir, '--output=']), /--output requires/i);
+    expectCliError(runCli([tmpDir, '--pretty=false']), /unknown value/i);
+    expectCliError(runCli([tmpDir, '--unknown=1']), /unknown option/i);
+
+    const res = runCli([tmpDir, '--depth=0\n1']);
+    expect(res.status).to.equal(0);
+    expect(JSON.parse(res.stdout).children).to.equal(undefined);
+  });
+
+  it('rejects repeated values across aliases and permits a retry after an empty flag', () => {
+    for (const args of [
+      ['-p', tmpDir, '--path', tmpDir],
+      [tmpDir, '--path', tmpDir],
+      [tmpDir, '-d', '0', '--depth=1'],
+      [tmpDir, '--pretty', '--pretty'],
+      ['-hh'],
+    ]) {
+      expectCliError(runCli(args), /already set/i);
+    }
+
+    expectCliError(runCli([tmpDir, tmpDir]), /unknown value/i);
+    expectCliError(runCli(['--path', '--pretty', tmpDir]), /unknown value/i);
+
+    const res = runCli([tmpDir, '-d', '--depth=0']);
+    expect(res.status).to.equal(0);
+    expect(JSON.parse(res.stdout).children).to.equal(undefined);
+  });
+
+  it('handles combined short flags and distinguishes dash-prefixed values from flags', () => {
+    const combinedHelp = runCli(['-hp', tmpDir]);
+    expect(combinedHelp.status).to.equal(0);
+    expect(combinedHelp.stdout).to.include('directory-tree <path>');
+
+    const excludeDashes = runCli([tmpDir, '-e', '--']);
+    expect(excludeDashes.status).to.equal(0);
+    expect(JSON.parse(excludeDashes.stdout).name).to.equal(path.basename(tmpDir));
+
+    expectCliError(runCli([tmpDir, '-e', '--pretty']), /--exclude requires/i);
+    expectCliError(runCli(['-px']), /unknown option: -x/i);
+    expectCliError(runCli(['--', tmpDir]), /unknown value/i);
+    expectCliError(runCli(['--constructor', tmpDir]), /unknown option/i);
+  });
+
   it('prints usage to stdout with exit 0 for --help and -h without old typos', () => {
-    for (const flag of ['--help', '-h']) {
+    for (const flag of ['--help', '-h', '--help trailing']) {
       const res = runCli([flag]);
       expect(res.status).to.equal(0);
       expect(res.stderr).to.equal('');

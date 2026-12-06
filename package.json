@@ -26,10 +26,6 @@
     "url": "https://github.com/mihneadb/node-directory-tree/issues"
   },
   "homepage": "https://github.com/mihneadb/node-directory-tree#readme",
-  "dependencies": {
-    "command-line-args": "^5.2.0",
-    "command-line-usage": "^6.1.1"
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",

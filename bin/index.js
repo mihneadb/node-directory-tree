@@ -2,72 +2,102 @@
 'use strict';
 
 const fs = require('fs');
-const commandLineUsage = require('command-line-usage');
-const commandLineArgs = require('command-line-args');
 const directoryTree = require('../lib/directory-tree');
 
-const optionList = [
-  {
-    name: 'path',
-    alias: 'p',
-    type: String,
-    defaultOption: true,
-    description: 'The input directory or file to process (positional or flag). Required.',
-  },
-  {
-    name: 'exclude',
-    alias: 'e',
-    type: String,
-    description: 'Exclude paths matching a regular expression. Example: -e "test_data/some_dir$|js|\\\\.DS_Store"',
-  },
-  {
-    name: 'output',
-    alias: 'o',
-    type: String,
-    description: 'Write JSON output to the specified file. Overwrites if it exists.',
-  },
-  {
-    name: 'depth',
-    alias: 'd',
-    type: String,
-    typeLabel: '{underline number}',
-    description: 'Limit directory traversal to a non-negative integer depth. Combined with size, directories at the depth limit have size: undefined.',
-  },
-  {
-    name: 'attributes',
-    type: String,
-    description: 'Comma-separated file attributes to include. Example: --attributes size,type,extension. With depth, directories at the depth limit have size: undefined.',
-  },
-  {
-    name: 'pretty',
-    type: Boolean,
-    description: 'Pretty-print JSON output.',
-  },
-  {
-    name: 'help',
-    alias: 'h',
-    type: Boolean,
-    description: 'Print this usage guide.',
-  },
-];
+const OPTION_NAMES = new Map([
+  ['--path', 'path'], ['-p', 'path'],
+  ['--exclude', 'exclude'], ['-e', 'exclude'],
+  ['--output', 'output'], ['-o', 'output'],
+  ['--depth', 'depth'], ['-d', 'depth'],
+  ['--attributes', 'attributes'],
+  ['--pretty', 'pretty'],
+  ['--help', 'help'], ['-h', 'help'],
+]);
 
-const usageNotes = [
-  {
-    header: 'directory-tree',
-    content: 'Generate a JSON representation of a directory tree.',
-  },
-  {
-    header: 'Usage',
-    content: [
-      '$ directory-tree <path> [options]',
-      '$ directory-tree --path <path> [options]',
-    ],
-  },
-  {
-    header: 'Options',
-    optionList: optionList,
-  },
-];
+const USAGE = [
+  '',
+  'directory-tree',
+  '',
+  '  Generate a JSON representation of a directory tree. ',
+  '',
+  'Usage',
+  '',
+  ...[
+    '  $ directory-tree <path> [options]',
+    '  $ directory-tree --path <path> [options]',
+  ].map((line) => line.padEnd(43)),
+  '',
+  'Options',
+  '',
+  ...[
+    '  -p, --path string      The input directory or file to process (positional or',
+    '                         flag). Required.',
+    '  -e, --exclude string   Exclude paths matching a regular expression. Example:',
+    '                         -e "test_data/some_dir$|js|\\.DS_Store"',
+    '  -o, --output string    Write JSON output to the specified file. Overwrites if',
+    '                         it exists.',
+    '  -d, --depth number     Limit directory traversal to a non-negative integer',
+    '                         depth. Combined with size, directories at the depth',
+    '                         limit have size: undefined.',
+    '  --attributes string    Comma-separated file attributes to include. Example:',
+    '                         --attributes size,type,extension. With depth,',
+    '                         directories at the depth limit have size: undefined.',
+    '  --pretty               Pretty-print JSON output.',
+    '  -h, --help             Print this usage guide.',
+  ].map((line) => line.padEnd(80)),
+  '',
+].join('\n');
+
+function parseArgs(argv) {
+  const tokens = [];
+  for (const arg of argv) {
+    if (/^-[^\d-]{2,}$/.test(arg)) {
+      for (const alias of arg.slice(1).split('')) {
+        tokens.push('-' + alias);
+      }
+    } else {
+      tokens.push(arg);
+    }
+  }
+
+  const options = Object.create(null);
+  let pending;
+
+  function assign(name, value) {
+    if (options[name] !== undefined && options[name] !== null) {
+      throw new Error(`Singular option already set [${name}=${options[name]}]`);
+    }
+    options[name] = value;
+  }
+
+  for (const arg of tokens) {
+    // Match the legacy parser's first line for inline values.
+    const inline = /^(--\S+?)=(.*)/.exec(arg);
+    const flag = inline || /^(--\S+|-[^\d-]$)/.exec(arg);
+    if (flag) {
+      const name = OPTION_NAMES.get(flag[1]);
+      if (!name) {
+        throw new Error(`Unknown option: ${arg}`);
+      }
+      const boolean = name === 'help' || name === 'pretty';
+      if (boolean && inline) {
+        throw new Error(`Unknown value: ${arg}`);
+      }
+      const value = inline ? inline[2] : boolean ? true : null;
+      assign(name, value);
+      pending = value === null ? name : undefined;
+    } else if (pending) {
+      assign(pending, arg);
+      pending = undefined;
+    } else if (options.path === undefined) {
+      assign('path', arg);
+    } else {
+      throw new Error(`Unknown value: ${arg}`);
+    }
+  }
+
+  return options;
+}
 
 function fail(message) {
   const singleLine = String(message).replace(/[\r\n]+/g, ' ').trim();
@@ -77,14 +107,14 @@ function fail(message) {
 
 let options;
 try {
-  options = commandLineArgs(optionList);
+  options = parseArgs(process.argv.slice(2));
 } catch (err) {
   fail(err.message);
   return;
 }
 
 if (options.help) {
-  console.log(commandLineUsage(usageNotes));
+  console.log(USAGE);
   return;
 }
 
