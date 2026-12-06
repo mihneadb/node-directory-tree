@@ -296,4 +296,77 @@ describe('directoryTree', () => {
     });
   });
 
+  describe('normalizePath with backslashes in filenames (POSIX)', () => {
+    let tmpDir;
+
+    beforeEach(function () {
+      if (process.platform === 'win32') {
+        this.skip();
+      }
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-f10-'));
+    });
+
+    afterEach(() => {
+      if (tmpDir) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        tmpDir = null;
+      }
+    });
+
+    it('should list a file and traverse a directory containing backslashes when normalizePath is true', () => {
+      const backslashFileName = 'file\\with\\backslash.txt';
+      const backslashDirName = 'dir\\with\\backslash';
+      const nestedFileName = 'nested.txt';
+
+      fs.writeFileSync(path.join(tmpDir, backslashFileName), 'content');
+      fs.mkdirSync(path.join(tmpDir, backslashDirName));
+      fs.writeFileSync(path.join(tmpDir, backslashDirName, nestedFileName), 'nested');
+
+      const seenFilePaths = [];
+      const tree = dirtree(
+        tmpDir,
+        { normalizePath: true, attributes: ['size', 'type', 'extension'] },
+        (_item, filePath) => {
+          seenFilePaths.push(filePath);
+        }
+      );
+
+      expect(tree).to.be.an('object');
+      const normalizedTmpDir = tmpDir.replace(/\\/g, '/');
+
+      const fileNode = tree.children.find(c => c.name === backslashFileName);
+      expect(fileNode).to.exist;
+      expect(fileNode.type).to.equal('file');
+      expect(fileNode.extension).to.equal('.txt');
+      expect(fileNode.path).to.equal(`${normalizedTmpDir}/file/with/backslash.txt`);
+
+      const dirNode = tree.children.find(c => c.name === backslashDirName);
+      expect(dirNode).to.exist;
+      expect(dirNode.type).to.equal('directory');
+      expect(dirNode.path).to.equal(`${normalizedTmpDir}/dir/with/backslash`);
+      expect(dirNode.children.map(c => c.name)).to.deep.equal([nestedFileName]);
+      expect(dirNode.children[0].path).to.equal(`${normalizedTmpDir}/dir/with/backslash/nested.txt`);
+
+      expect(seenFilePaths).to.have.lengthOf(2);
+      seenFilePaths.forEach((filePath) => {
+        expect(fs.existsSync(filePath)).to.equal(true);
+      });
+    });
+
+    it('should match exclude against the normalized path when normalizePath is true', () => {
+      const keepFileName = 'keep\\file.txt';
+      const dropFileName = 'drop\\file.txt';
+      fs.writeFileSync(path.join(tmpDir, keepFileName), 'keep');
+      fs.writeFileSync(path.join(tmpDir, dropFileName), 'drop');
+
+      const tree = dirtree(tmpDir, {
+        normalizePath: true,
+        exclude: /drop\/file\.txt$/,
+      });
+
+      expect(tree).to.be.an('object');
+      expect(tree.children.map(c => c.name)).to.deep.equal([keepFileName]);
+    });
+  });
+
 });
