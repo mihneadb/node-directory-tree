@@ -25,5 +25,5 @@ npm run verify
 
 The owner dispatches the Publish to npm workflow with an existing bare version
 tag such as `3.7.0` that matches `package.json`. Enable `confirm_publish` to publish
-after approval in the `npm-publish` environment. The default is a dry run.
+as the repository owner; the publish job is also meant to wait for approval in the `npm-publish` environment, which only gates once the owner has added required reviewers there. The default is a dry run without OIDC.
 Agents never publish.

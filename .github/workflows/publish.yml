@@ -2,6 +2,8 @@
 # - On npmjs.com, configure a GitHub Actions Trusted Publisher for
 #   mihneadb/node-directory-tree, publish.yml, environment npm-publish.
 # - In GitHub, create the npm-publish environment with required reviewers.
+#   Until it has required reviewers the environment is NOT a gate; the real
+#   publish job also requires the repository owner as the dispatching actor.
 name: Publish to npm
 
 on:
@@ -21,13 +23,11 @@ concurrency:
   group: npm-publish
 
 jobs:
-  publish:
+  dry-run:
+    if: ${{ !inputs.confirm_publish }}
     runs-on: ubuntu-latest
-    environment: npm-publish
     permissions:
       contents: read
-      id-token: write
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,9 +48,33 @@ jobs:
           fi
       - run: npm ci
       - run: npm run verify
-      - name: Dry run
-        if: ${{ !inputs.confirm_publish }}
-        run: npm publish --dry-run
-      - name: Publish
-        if: ${{ inputs.confirm_publish }}
-        run: npm publish --provenance --access public
+      - run: npm publish --dry-run
+
+  publish:
+    if: ${{ inputs.confirm_publish && github.actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 'lts/*'
+          registry-url: https://registry.npmjs.org
+      - name: Verify release tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "$TAG" != "$version" ]; then
+            echo "Tag must match package.json version ($version)." >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run verify
+      - run: npm publish --provenance --access public
