@@ -10,6 +10,7 @@ function runNode(args) {
   const result = spawnSync(process.execPath, args, {
     cwd: path.join(__dirname, '..'),
     encoding: 'utf8',
+    env: Object.assign({}, process.env, { NODE_OPTIONS: '', NODE_NO_WARNINGS: '' }),
   });
   assert.ifError(result.error);
   return result;
@@ -110,6 +111,18 @@ describe('deprecation warnings', () => {
         tree(entry, options);
       `), 'DIRTREE_DEP002');
     }
+  });
+
+  it('warns once per thread when used from a worker', function () {
+    fs.mkdirSync(path.join(root, 'target'));
+    link(this, 'target', 'alias');
+    expectWarnings(walk(`
+      const { Worker } = require('worker_threads');
+      tree(root);
+      tree(root);
+      const worker = new Worker(${JSON.stringify(nodeVersion('22.0.0'))} + 'const tree = require(' + JSON.stringify(require.resolve('./lib/directory-tree')) + '); tree(' + JSON.stringify(root) + '); tree(' + JSON.stringify(root) + ');', { eval: true });
+      worker.on('error', error => { throw error; });
+    `), 'DIRTREE_DEP001', 'DIRTREE_DEP001');
   });
 
   it('emits DEP003 once on the first call below Node 22', () => {
