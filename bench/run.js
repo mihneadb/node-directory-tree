@@ -59,25 +59,33 @@ function countEntries(tree) {
   return 1 + (tree.children || []).reduce((sum, child) => sum + countEntries(child), 0);
 }
 
-function measure(lib, root, name, runs) {
+function scenarioOptions(root, name) {
+  if (name !== 'exclude') return scenarios[name];
+  const escaped = root.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+  return { exclude: new RegExp(`^${escaped}[\\\\/](?:.*[\\\\/])?d0(?:[\\\\/]|$)`) };
+}
+
+function count(lib, root, name) {
   const calls = Object.fromEntries(methods.map(method => [method, 0]));
-  const originals = methods.map(method => fs[method]);
-  methods.forEach((method, i) => {
+  for (const method of methods) {
+    const original = fs[method];
     fs[method] = Object.assign(function (...args) {
       calls[method]++;
-      return originals[i].apply(this, args);
-    }, originals[i]);
-  });
-
+      return original.apply(this, args);
+    }, original);
+  }
   const tree = require(lib);
+  const options = scenarioOptions(root, name);
   for (const method of methods) calls[method] = 0;
-  const options = name === 'exclude'
-    ? { exclude: new RegExp(`^${root.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}[\\\\/](?:.*[\\\\/])?d0(?:[\\\\/]|$)`) }
-    : scenarios[name];
-  const startRss = process.resourceUsage().maxRSS;
   const entries = countEntries(tree(root, options));
-  methods.forEach((method, i) => { fs[method] = originals[i]; });
+  return { entries, calls };
+}
 
+function time(lib, root, name, runs) {
+  const tree = require(lib);
+  const options = scenarioOptions(root, name);
+  const startRss = process.resourceUsage().maxRSS;
+  tree(root, options);
   const times = [];
   for (let i = 0; i < runs; i++) {
     const start = performance.now();
@@ -89,7 +97,7 @@ function measure(lib, root, name, runs) {
   const middle = Math.floor(runs / 2);
   const medianMs = runs % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2;
   const p95Ms = times[Math.ceil(runs * 0.95) - 1];
-  return { name, entries, medianMs, p95Ms, entriesPerSecond: entries * 1000 / medianMs, calls, peakRssKiB };
+  return { medianMs, p95Ms, peakRssKiB };
 }
 
 function main(args) {
@@ -116,12 +124,15 @@ function main(args) {
     buildTrees(root);
     for (const name of Object.keys(scenarios)) {
       const fixture = name === 'wide' || name === 'deep' ? name : 'balanced';
-      const child = spawnSync(process.execPath, [
-        __filename, '--worker', lib, path.join(root, fixture), name, String(runs),
-      ], { encoding: 'utf8' });
-      if (child.error) throw child.error;
-      if (child.status !== 0) throw new Error(`${name} benchmark failed: ${child.stderr || child.signal}`);
-      results.push(JSON.parse(child.stdout));
+      const [counted, timed] = ['count', 'time'].map(mode => {
+        const child = spawnSync(process.execPath, [
+          __filename, '--worker', mode, lib, path.join(root, fixture), name, String(runs),
+        ], { encoding: 'utf8' });
+        if (child.error) throw child.error;
+        if (child.status !== 0) throw new Error(`${name} benchmark failed: ${child.stderr || child.signal}`);
+        return JSON.parse(child.stdout);
+      });
+      results.push({ name, ...counted, ...timed, entriesPerSecond: counted.entries * 1000 / timed.medianMs });
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -146,8 +157,8 @@ function main(args) {
 
 const args = process.argv.slice(2);
 if (args[0] === '--worker') {
-  const [, lib, root, name, runs] = args;
-  process.stdout.write(JSON.stringify(measure(lib, root, name, Number(runs))));
+  const [, mode, lib, root, name, runs] = args;
+  process.stdout.write(JSON.stringify(mode === 'count' ? count(lib, root, name) : time(lib, root, name, Number(runs))));
 } else {
   main(args);
 }

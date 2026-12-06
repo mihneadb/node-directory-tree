@@ -11,13 +11,13 @@ The balanced tree branches ten ways through depth four, with files at depth
 four. Its variants request size, type, extension and mtime, keep only JS files,
 exclude directories named `d0`, or stop at depth two.
 
-Each scenario runs in a fresh process with one warm-up. Setup and cleanup are
-outside the timings. Entries/s divides the number of returned nodes, including
+Each scenario is timed in a fresh process with one warm-up. Setup and cleanup
+are outside the timings. Entries/s divides the number of returned nodes, including
 the root, by the median time. P95 uses nearest rank. The four filesystem columns
-count Node fs calls during the warm-up traversal. Timed runs use the unwrapped
-fs methods, so counting adds no overhead to the timings. Peak RSS is the
-increase in the
-process high-water mark from immediately before warm-up through the timed runs.
+count Node fs calls for one traversal in a separate process, so the timed
+process loads the library with untouched fs methods. Peak RSS is the increase
+in the process high-water mark from immediately before warm-up through the
+timed runs.
 
 ## Compare two refs
 
@@ -36,13 +36,13 @@ Library at `3c079f8` (unchanged on `master` `f4cfedd`). Node v24.22.1 · 8 logic
 
 | Scenario | Entries | Median ms | P95 ms | Entries/s | lstat | stat | readdir | realpath | Peak RSS Δ KiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| wide | 20001 | 60.60 | 178.16 | 330030 | 20001 | 0 | 1 | 0 | 125412 |
-| deep | 301 | 7.62 | 9.56 | 39523 | 301 | 0 | 301 | 0 | 17056 |
-| balanced | 11111 | 33.47 | 144.20 | 331966 | 11111 | 0 | 1111 | 0 | 50480 |
-| attributes | 11111 | 51.87 | 101.80 | 214190 | 11111 | 0 | 1111 | 0 | 185460 |
-| extensions | 3573 | 36.80 | 56.38 | 97096 | 11111 | 0 | 1111 | 0 | 49460 |
-| exclude | 8110 | 26.48 | 37.21 | 306229 | 8201 | 0 | 820 | 0 | 51288 |
-| depth | 111 | 0.79 | 10.23 | 140270 | 111 | 0 | 111 | 0 | 10148 |
+| wide | 20001 | 53.61 | 98.02 | 373049 | 20001 | 0 | 1 | 0 | 150392 |
+| deep | 301 | 6.68 | 9.21 | 45053 | 301 | 0 | 301 | 0 | 16780 |
+| balanced | 11111 | 31.18 | 95.17 | 356309 | 11111 | 0 | 1111 | 0 | 86296 |
+| attributes | 11111 | 53.28 | 70.64 | 208538 | 11111 | 0 | 1111 | 0 | 186616 |
+| extensions | 3573 | 33.74 | 121.06 | 105885 | 11111 | 0 | 1111 | 0 | 49736 |
+| exclude | 8110 | 21.71 | 28.03 | 373529 | 8201 | 0 | 820 | 0 | 50992 |
+| depth | 111 | 0.82 | 1.74 | 134689 | 111 | 0 | 111 | 0 | 10532 |
 
 ## Performance opportunities
 
