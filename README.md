@@ -220,6 +220,8 @@ const tree: dirTree.DirectoryTree<CustomFields> = dirTree(
 console.log(tree.name, tree.custom?.id);
 ```
 
+Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)`), and `DirectoryTree` includes optional `fs.Stats` data properties such as `mtime` when requested via `attributes`.
+
 ## Security notes
 
 - **Symlinks:** `followSymlinks` defaults to `true`, so symlinks can leave the root directory (cycles are broken per branch, but external targets are still read). Pass `{ followSymlinks: false }` for untrusted directories.
