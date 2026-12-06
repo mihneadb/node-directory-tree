@@ -18,7 +18,10 @@ const symlinkTree = require('./fixtureSymlink');
 describe('directoryTree', () => {
 
   it('should not crash with empty options', () => {
-    dirtree('./test/test_data');
+    const tree = dirtree('./test/test_data');
+    expect(tree).to.be.an('object');
+    expect(tree.name).to.equal('test_data');
+    expect(tree.children).to.be.an('array').that.is.not.empty;
   });
 
   it('should return an Object', () => {
@@ -70,9 +73,29 @@ describe('directoryTree', () => {
     expect(tree.size).to.be.above(11000);
   });
 
-  it('should not crash with directories where the user does not have necessary permissions', () => {
-    const tree = dirtree('/root/', {extensions:/\.txt$/});
-    expect(tree).to.equal(null);
+  it('should not crash with directories where the user does not have necessary permissions', function () {
+    if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
+      this.skip();
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-perm-'));
+    const unreadableDir = path.join(tmpDir, 'no_access');
+    fs.mkdirSync(unreadableDir);
+    try {
+      fs.writeFileSync(path.join(unreadableDir, 'secret.txt'), 'secret');
+      fs.writeFileSync(path.join(tmpDir, 'visible.txt'), 'hello');
+      fs.chmodSync(unreadableDir, 0o000);
+
+      expect(dirtree(unreadableDir, { extensions: /\.txt$/ })).to.equal(null);
+
+      const tree = dirtree(tmpDir, { extensions: /\.txt$/, attributes: ['size'] });
+      expect(tree).to.be.an('object');
+      expect(tree.children.map((c) => c.name)).to.deep.equal(['visible.txt']);
+      expect(tree.size).to.equal(Buffer.byteLength('hello'));
+    } finally {
+      fs.chmodSync(unreadableDir, 0o700);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it('should return the correct exact result', () => {
@@ -102,13 +125,13 @@ describe('directoryTree', () => {
   });
 
   it('should include attributes', () => {
-    const tree = dirtree('./test/test_data',{ attributes: ['mtime', 'ctime'], followSymlinks: false});
-    tree.children.forEach((child) => {
-      if(child.type == 'file'){
-        expect(child).to.have.property('mtime')
-        expect(child).to.have.property('ctime')
-      }
-    })
+    const tree = dirtree('./test/test_data', { attributes: ['mtime', 'ctime', 'type'], followSymlinks: false });
+    const files = tree.children.filter((child) => child.type === 'file');
+    expect(files.length).to.be.greaterThan(0);
+    files.forEach((child) => {
+      expect(child).to.have.property('mtime');
+      expect(child).to.have.property('ctime');
+    });
   });
 
   it('should follow symlinks', () => {
