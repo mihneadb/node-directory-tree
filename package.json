@@ -1,6 +1,6 @@
 {
   "name": "directory-tree",
-  "version": "3.6.6",
+  "version": "3.6.7",
   "description": "Convert a directory tree to a JS object.",
   "repository": {
     "type": "git",
@@ -26,6 +26,10 @@
     "url": "https://github.com/mihneadb/node-directory-tree/issues"
   },
   "homepage": "https://github.com/mihneadb/node-directory-tree#readme",
+  "funding": {
+    "type": "individual",
+    "url": "https://www.buymeacoffee.com/pxhxnsxsbn"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",

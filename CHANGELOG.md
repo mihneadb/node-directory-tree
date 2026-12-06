@@ -7,6 +7,10 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 - Removed all runtime dependencies. CLI parsing and JSON output are unchanged.
 - Changed: help text is plain (no ANSI styling, including in color-capable terminals) and uses a fixed 80-column layout, and an absurdly long short-option cluster reports `Unknown option` instead of a stack overflow. Exit codes are the same.
 
+## 3.6.7
+
+- Docs: README rewritten, FUNDING.yml and package.json funding added.
+
 ## 3.6.6
 
 - Types: `onEachFile` and `onEachDirectory` now accept `null`, `DirectoryTree` includes optional non-function `fs.Stats` data properties, and `options.attributes` excludes `fs.Stats` method names.
