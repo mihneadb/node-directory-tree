@@ -1,5 +1,9 @@
 import { Stats } from "fs";
 
+type StatsDataKey = {
+  [K in keyof Stats]: Stats[K] extends (...args: any[]) => any ? never : K;
+}[keyof Stats];
+
 declare function directoryTree<
   TCustomFile extends Record<string, any> = Record<string, any>,
   TCustomDir extends Record<string, any> = Record<string, any>,
@@ -7,14 +11,15 @@ declare function directoryTree<
 >(
   path: string,
   options?: directoryTree.DirectoryTreeOptions,
-  onEachFile?: directoryTree.DirectoryTreeCallback<TCustomFile>,
-  onEachDirectory?: directoryTree.DirectoryTreeCallback<TCustomDir>
+  onEachFile?: directoryTree.DirectoryTreeCallback<TCustomFile> | null,
+  onEachDirectory?: directoryTree.DirectoryTreeCallback<TCustomDir> | null
 ): directoryTree.DirectoryTree<TCustomResult>;
 
 export as namespace directoryTree;
 
 declare namespace directoryTree {
-  export interface DirectoryTree<C extends Record<string, any> = Record<string, any>> {
+  export interface DirectoryTree<C extends Record<string, any> = Record<string, any>>
+    extends Partial<Pick<Stats, StatsDataKey>> {
     path: string;
     name: string;
     size?: number;
@@ -28,7 +33,7 @@ declare namespace directoryTree {
   export interface DirectoryTreeOptions {
     normalizePath?: boolean;
     exclude?: RegExp | RegExp[];
-    attributes?: (keyof Stats | "type" | "extension")[];
+    attributes?: (StatsDataKey | "type" | "extension")[];
     extensions?: RegExp;
     followSymlinks?: boolean;
     depth?: number;
