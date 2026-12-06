@@ -1,0 +1,180 @@
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { expect } = require('chai');
+
+const repoRoot = path.resolve(__dirname, '..');
+const isRootOrWindows =
+  process.platform === 'win32' ||
+  (typeof process.getuid === 'function' && process.getuid() === 0);
+
+function runCli(args) {
+  return spawnSync(process.execPath, ['bin/index.js', ...args], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+}
+
+function expectCliError(result, pattern) {
+  expect(result.status).to.equal(1);
+  expect(result.stdout).to.equal('');
+  expect(result.stderr).to.match(/^Error: [^\r\n]+\r?\n$/);
+  expect(result.stderr.trim()).to.match(pattern);
+}
+
+describe('CLI (bin/index.js)', () => {
+  let tmpDir;
+
+  before(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-cli-'));
+    fs.writeFileSync(path.join(tmpDir, 'a.txt'), 'hello');
+    fs.mkdirSync(path.join(tmpDir, 'sub'));
+    fs.writeFileSync(path.join(tmpDir, 'sub', 'b.js'), 'module.exports = 1;\n');
+  });
+
+  after(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('prints JSON tree for a positional path and exits 0', () => {
+    const res = runCli([tmpDir]);
+    expect(res.status).to.equal(0);
+    expect(res.stderr).to.equal('');
+
+    const parsed = JSON.parse(res.stdout);
+    expect(parsed.name).to.equal(path.basename(tmpDir));
+    const names = parsed.children.map((c) => c.name).sort();
+    expect(names).to.deep.equal(['a.txt', 'sub']);
+    const sub = parsed.children.find((c) => c.name === 'sub');
+    expect(sub.children.map((c) => c.name)).to.deep.equal(['b.js']);
+  });
+
+  it('supports --depth 0, --exclude, --pretty, and --output on valid inputs', () => {
+    const outFile = path.join(tmpDir, 'out.json');
+    try {
+      const depthRes = runCli([tmpDir, '--depth', '0']);
+      expect(depthRes.status).to.equal(0);
+      expect(depthRes.stderr).to.equal('');
+      const depthTree = JSON.parse(depthRes.stdout);
+      expect(depthTree.children).to.equal(undefined);
+
+      const outRes = runCli(['--path', tmpDir, '--exclude', 'sub$', '--pretty', '-o', outFile]);
+      expect(outRes.status).to.equal(0);
+      expect(outRes.stdout).to.equal('');
+      expect(outRes.stderr).to.equal('');
+
+      const written = fs.readFileSync(outFile, 'utf8');
+      expect(written).to.include('\n  ');
+      const parsed = JSON.parse(written);
+      expect(parsed.children.map((c) => c.name)).to.deep.equal(['a.txt']);
+    } finally {
+      fs.rmSync(outFile, { force: true });
+    }
+  });
+
+  it('prints usage to stdout with exit 0 for --help and -h without old typos', () => {
+    for (const flag of ['--help', '-h']) {
+      const res = runCli([flag]);
+      expect(res.status).to.equal(0);
+      expect(res.stderr).to.equal('');
+      expect(res.stdout).to.include('directory-tree <path>');
+      expect(res.stdout).to.include('-h, --help');
+      expect(res.stdout).to.not.include('Folder-tree');
+      expect(res.stdout).to.not.include('Used for generates');
+    }
+  });
+
+  it('fails with exit 1 on unknown flags', () => {
+    expectCliError(runCli(['--unknown-flag', tmpDir]), /unknown option/i);
+  });
+
+  it('fails with exit 1 when path is missing', () => {
+    expectCliError(runCli([]), /missing required path/i);
+    expectCliError(runCli(['--pretty']), /missing required path/i);
+    expectCliError(runCli(['--path']), /missing required path/i);
+  });
+
+  it('fails with exit 1 when path does not exist', () => {
+    const missing = path.join(tmpDir, 'does-not-exist');
+    expectCliError(runCli([missing]), /ENOENT|no such file/i);
+  });
+
+  it('fails with exit 1 when directory is unreadable', function () {
+    if (isRootOrWindows) {
+      this.skip();
+    }
+    const unreadable = path.join(tmpDir, 'unreadable');
+    fs.mkdirSync(unreadable);
+    fs.chmodSync(unreadable, 0o000);
+    try {
+      expectCliError(runCli([unreadable]), /EACCES|permission denied/i);
+    } finally {
+      fs.chmodSync(unreadable, 0o700);
+      fs.rmSync(unreadable, { recursive: true, force: true });
+    }
+  });
+
+  it('fails with exit 1 on invalid --exclude regex', () => {
+    expectCliError(runCli([tmpDir, '--exclude', '[']), /invalid --exclude/i);
+  });
+
+  it('fails with exit 1 when --exclude has no value', () => {
+    expectCliError(runCli([tmpDir, '-e']), /--exclude requires/i);
+    expectCliError(runCli([tmpDir, '--exclude']), /--exclude requires/i);
+  });
+
+  it('fails with exit 1 when --exclude matches the root path', () => {
+    expectCliError(
+      runCli([tmpDir, '--exclude', path.basename(tmpDir)]),
+      /unable to build tree/i
+    );
+  });
+
+  it('fails with exit 1 when --attributes has no value', () => {
+    expectCliError(runCli([tmpDir, '--attributes']), /--attributes requires/i);
+  });
+
+  it('fails with exit 1 when --output has no value or is empty', () => {
+    for (const args of [['-o'], ['--output'], ['-o', ''], ['--output', '']]) {
+      expectCliError(runCli([tmpDir, ...args]), /--output requires/i);
+    }
+  });
+
+  it('fails with exit 1 when --depth is not a non-negative integer', () => {
+    for (const bad of [['-d', '-1'], ['-d', '1.5'], ['-d', 'abc'], ['-d', ''], ['-d']]) {
+      expectCliError(runCli([tmpDir, ...bad]), /--depth.*non-negative integer/i);
+    }
+  });
+
+  it('emits a single-line error when input contains newlines', () => {
+    expectCliError(runCli([tmpDir, '-d', '1\n2']), /--depth.*non-negative integer/i);
+    expectCliError(runCli([tmpDir, '--exclude', '[\n']), /invalid --exclude/i);
+  });
+
+  it('fails with exit 1 when output file cannot be written', () => {
+    const missingParent = path.join(tmpDir, 'no-such-dir', 'out.json');
+    expectCliError(runCli([tmpDir, '-o', missingParent]), /ENOENT|no such file/i);
+    expectCliError(runCli([tmpDir, '-o', tmpDir]), /EISDIR|EPERM|illegal operation/i);
+  });
+
+  it('fails with exit 1 when output directory is read-only', function () {
+    if (isRootOrWindows) {
+      this.skip();
+    }
+    const readOnlyDir = path.join(tmpDir, 'readonly');
+    fs.mkdirSync(readOnlyDir);
+    fs.chmodSync(readOnlyDir, 0o555);
+    try {
+      expectCliError(
+        runCli([tmpDir, '-o', path.join(readOnlyDir, 'out.json')]),
+        /EACCES|permission denied/i
+      );
+    } finally {
+      fs.chmodSync(readOnlyDir, 0o700);
+      fs.rmSync(readOnlyDir, { recursive: true, force: true });
+    }
+  });
+});

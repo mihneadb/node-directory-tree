@@ -277,19 +277,24 @@ Make sure you have the dev dependencies installed (e.g. `npm install .`)
 
 ## CLI usage
 
-You can use script directly from command line for generating json data.
+Run `directory-tree` from the command line to generate JSON output:
 
 ```bash
 $ npx directory-tree --help
-```
-```bash
-$ npx directory-tree --path /Users/user/target --attributes type,extension --pretty -o ./xz.json --depth 1 
+$ npx directory-tree ./some/path --attributes type,extension --pretty -o ./tree.json --depth 1
+$ npx directory-tree --path ./some/path --pretty
 ```
 
+The input path can be passed as a positional argument or with `-p` / `--path`. Errors are written to stderr with exit code `1`.
+
 ### Available options
--p, --path string      🗂 The input folder to process. Required.                                     
--e, --exclude string   🐒 Exclude some folders from processing by regexp string. Ex -e "test_data/some_dir$|js|.DS_Store"                                            
--o, --output string    📝 Put result into file provided by this options. Overwrites if exists.       
--d, --depth number     ☞ Limits directory traversal to specified depth. Combined with size, directories at depth limit have size: undefined.
---attributes string    ℹ️ Grab file attributes. Example: --attributes size,type,extension. With depth, directories at limit have size: undefined.                                
---pretty               💎 Json pretty print
+
+```
+-p, --path <string>      The input directory or file to process (positional or flag). Required.
+-e, --exclude <string>   Exclude paths matching a regular expression. Example: -e "test_data/some_dir$|js|\.DS_Store"
+-o, --output <string>    Write JSON output to the specified file. Overwrites if it exists.
+-d, --depth <number>     Limit directory traversal to a non-negative integer depth. Combined with size, directories at the depth limit have size: undefined.
+--attributes <string>    Comma-separated file attributes to include. Example: --attributes size,type,extension. With depth, directories at the depth limit have size: undefined.
+--pretty                 Pretty-print JSON output.
+-h, --help               Print this usage guide.
+```
