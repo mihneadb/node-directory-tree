@@ -3,6 +3,7 @@
 Convert a directory tree to a JavaScript object.
 
 [![npm version](https://img.shields.io/npm/v/directory-tree)](https://www.npmjs.com/package/directory-tree)
+[![npm weekly downloads](https://img.shields.io/npm/dw/directory-tree)](https://www.npmjs.com/package/directory-tree)
 [![CI](https://img.shields.io/github/actions/workflow/status/mihneadb/node-directory-tree/node.js.yml?branch=master)](https://github.com/mihneadb/node-directory-tree/actions/workflows/node.js.yml)
 [![license](https://img.shields.io/npm/l/directory-tree)](./LICENSE)
 [![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](./package.json)
@@ -23,9 +24,9 @@ const tree = dirTree('photos', {
 });
 ```
 
-Entries have `path` and `name`. Directories also have `children` unless traversal stops at that depth. Use `attributes` to add fields.
+By default, files only have `path` and `name`, and directories only have `path`, `name`, and `children`. Fields like `size`, `type`, `extension`, or `fs.Stats` properties (such as `mode` or `mtime`) are included only when listed in `attributes`.
 
-On POSIX, the example returns this tree for three photos.
+For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/ski.png` (100 bytes), and `winter/snowboard.jpg` (100 bytes), the call above returns (POSIX paths; pass `normalizePath: true` for forward slashes on Windows):
 
 ```json
 {
@@ -75,7 +76,7 @@ On POSIX, the example returns this tree for three photos.
 }
 ```
 
-The function returns `null` when it skips the root, for example when the root is missing, excluded, or a file with a nonmatching extension. Unexpected directory read errors throw. See [Security notes](#security-notes).
+Returns `null` if the root path does not exist (or `lstat` fails on it), is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. If listing a directory fails with an error other than the ones named under Security notes (for example `EIO` from `readdir`), the error is thrown.
 
 ## Options
 
@@ -85,11 +86,11 @@ dirTree(path, options, onEachFile, onEachDirectory);
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `exclude` | `RegExp \| RegExp[]` | `undefined` | Exclude files and directories whose reported path matches a pattern. Falsy values and empty arrays are ignored. Other values of the wrong type throw `TypeError`. |
-| `extensions` | `RegExp` | `undefined` | Filter files by lowercase extension, such as `.js`. Falsy values are ignored. Truthy values other than a `RegExp` throw `TypeError`. |
-| `attributes` | `string[]` | `undefined` | Request `type` (`file` or `directory`), `extension` (files only), `size` (bytes), or [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data such as `mode` and `mtime`. Methods, unknown keys, `__proto__`, `constructor`, and `prototype` are ignored. |
-| `normalizePath` | `boolean` | `false` | Replace backslashes with forward slashes in `item.path`, callback paths, and `exclude` matching. |
-| `followSymlinks` | `boolean` | `true` | Follow symlinks with per-branch cycle detection. Followed links have `isSymbolicLink: true`. |
+| `exclude` | `RegExp \| RegExp[]` | `undefined` | Exclude files and directories whose reported path matches any pattern (normalized first if `normalizePath` is `true`). Falsy values and `[]` are ignored; other non-`RegExp` values throw `TypeError`. |
+| `extensions` | `RegExp` | `undefined` | Include only files whose lowercase extension (e.g. `.js`) matches. Falsy values are ignored; other non-`RegExp` values throw `TypeError`. |
+| `attributes` | `string[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). `__proto__`, `constructor`, `prototype`, unknown keys and methods are ignored. |
+| `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
+| `followSymlinks` | `boolean` | `true` | Follow symlinks (sets `isSymbolicLink: true`) with per-branch cycle detection. Set `false` to skip symlinks. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
 
 ```js
@@ -104,7 +105,11 @@ const tree = dirTree('./src', {
 
 ### Callbacks
 
-`onEachFile` runs for each included file. `onEachDirectory` runs after visiting its children. Both receive `(item, path, stats)`. The path equals `item.path` and `stats` is an instance of [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats).
+`onEachFile` runs for each included file and `onEachDirectory` runs for each included directory once its entry is built. Both receive `(item, path, stats)`:
+
+- `item`: the node object (`path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, and any requested `attributes`)
+- `path`: the reported path string (normalized if `normalizePath` is `true`)
+- `stats`: the Node.js [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) instance
 
 ```js
 const dirTree = require('directory-tree');
@@ -123,11 +128,38 @@ const tree = dirTree(
 
 ### Using size with depth
 
-Directory `size` sums the included children. If `depth` stops a directory's traversal, its size and its ancestors' sizes are `undefined`. Files keep their byte counts. `JSON.stringify` omits undefined sizes.
+Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, `followSymlinks: false`, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit—and their ancestor directories—get `size: undefined` instead of a partial sum.
+
+```js
+const dirTree = require('directory-tree');
+
+const tree = dirTree('folder', {
+  depth: 1,
+  attributes: ['size', 'type'],
+});
+```
+
+For `folder/` containing `file1.txt` (100 bytes), `file2.txt` (200 bytes), and `subfolder/file3.txt` (300 bytes), `tree` is (POSIX paths):
+
+```js
+{
+  path: 'folder',
+  name: 'folder',
+  children: [
+    { path: 'folder/file1.txt', name: 'file1.txt', size: 100, type: 'file' },
+    { path: 'folder/file2.txt', name: 'file2.txt', size: 200, type: 'file' },
+    { path: 'folder/subfolder', name: 'subfolder', size: undefined, type: 'directory' }
+  ],
+  size: undefined,
+  type: 'directory'
+}
+```
+
+`JSON.stringify(tree)` omits keys whose value is `undefined`.
 
 ### Custom fields
 
-Use a callback to add fields to `item.custom`.
+Attach extra data to nodes inside a callback (for example on `item.custom`):
 
 ```js
 const dirTree = require('directory-tree');
@@ -144,14 +176,49 @@ directory-tree <path> [options]
 directory-tree --path <path> [options]
 ```
 
+Examples:
+
 ```bash
 npx directory-tree ./src --attributes size,type,extension --pretty
 npx directory-tree ./src -e "node_modules|\.git" --depth 1 -o ./tree.json
 ```
 
-Run `directory-tree --help` for all options. The CLI exits with code `0` on success. On error, it writes one line to stderr and exits with code `1`.
+Output of `directory-tree --help`:
+
+```
+
+directory-tree
+
+  Generate a JSON representation of a directory tree.
+
+Usage
+
+  $ directory-tree <path> [options]
+  $ directory-tree --path <path> [options]
+
+Options
+
+  -p, --path string      The input directory or file to process (positional or
+                         flag). Required.
+  -e, --exclude string   Exclude paths matching a regular expression. Example:
+                         -e "test_data/some_dir$|js|\.DS_Store"
+  -o, --output string    Write JSON output to the specified file. Overwrites if
+                         it exists.
+  -d, --depth number     Limit directory traversal to a non-negative integer
+                         depth. Combined with size, directories at the depth
+                         limit have size: undefined.
+  --attributes string    Comma-separated file attributes to include. Example:
+                         --attributes size,type,extension. With depth,
+                         directories at the depth limit have size: undefined.
+  --pretty               Pretty-print JSON output.
+  -h, --help             Print this usage guide.
+```
+
+Exit codes: `0` on success (including `--help`), `1` on error (writes a single `Error: ...` line to stderr).
 
 ## TypeScript
+
+Type definitions ship with the package (`index.d.ts`):
 
 ```ts
 import { createHash } from 'crypto';
@@ -175,21 +242,21 @@ const tree: dirTree.DirectoryTree<CustomFields> = dirTree(
 if (tree) console.log(tree.name, tree.custom?.id);
 ```
 
-Pass `null` to skip either callback. `DirectoryTree` types requested `fs.Stats` data as optional properties.
+Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)`), and `DirectoryTree` includes optional `fs.Stats` data properties such as `mtime` when requested via `attributes`.
 
 ## Security notes
 
-- Symlinks can point outside the root. Set `followSymlinks: false` for untrusted directories.
-- Untrusted patterns can slow traversal. Use trusted patterns with `exclude`, `extensions`, and CLI `--exclude`. Patterns with `g` or `y` flags run on a per-call copy with `lastIndex` reset before each match.
-- The walker skips broken symlinks, entries where `lstat` fails, and special files such as devices, FIFOs, and sockets. It also skips directories when `readdir` fails with `EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, or `EBUSY`. Files with unreadable contents can still be listed.
+- **Symlinks:** `followSymlinks` defaults to `true`, so symlinks can leave the root directory (cycles are broken per branch, but external targets are still read). Pass `{ followSymlinks: false }` for untrusted directories.
+- **Regular expressions (ReDoS):** `exclude` and `extensions` run as given—`exclude` against each entry's full path (which can be long in deep trees) and `extensions` against file extensions. Avoid untrusted patterns, including untrusted CLI `--exclude` input. Patterns with `g` or `y` flags run on a per-call copy with `lastIndex` reset.
+- **Unreadable and special entries:** Unreadable or vanished directories (`EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, `EBUSY`), broken symlinks, entries where `lstat` fails, and device/FIFO/socket files are skipped. Files that can be `lstat`-ed are still listed even if their contents are unreadable.
 
 ## Node support and compatibility
 
-The package supports Node.js 10 and later. CI runs Node 20, 22 and 24 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
+The package declares Node.js `>=10.0`. CI runs Node 20, 22 and 24 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
 
 Planned for 4.0.0: a Node 22 floor, `followSymlinks` defaulting to `false`, and skipping symlinks to ancestor directories. 3.x emits a one-time `DeprecationWarning` (codes `DIRTREE_DEP001`–`DIRTREE_DEP003`) when your usage is affected; see [MIGRATION.md](./MIGRATION.md). Users on older Node versions can stay on the `3.x` line.
 
-See the [changelog](./CHANGELOG.md).
+Release notes and migration notes live in [CHANGELOG.md](./CHANGELOG.md).
 
 ## Contributing
 
@@ -201,4 +268,4 @@ Run `npm run verify` before opening a pull request. See [AGENTS.md](./AGENTS.md)
 
 ## Support
 
-[Buy me a coffee](https://www.buymeacoffee.com/pxhxnsxsbn)
+directory-tree is maintained in spare time. If it saves you time, you can [buy me a coffee](https://www.buymeacoffee.com/pxhxnsxsbn).
