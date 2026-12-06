@@ -79,6 +79,8 @@ const tree = dirTree('./test/test_data', {extensions:/\.txt$/}, null, (item, PAT
 
 `extensions` : `RegExp` - A RegExp to test for exclusion of files with the matching extension.
 
+`exclude` and `extensions` accept a `RegExp` (or `RegExp[]` for `exclude`); falsy values are ignored and any other truthy value throws a `TypeError`. Global (`g`) and sticky (`y`) patterns run on a per-call copy with `lastIndex` reset before each match, leaving the caller's `RegExp` unchanged. Patterns run as given—and `exclude` matches full paths, which can be long in deep trees—so avoid untrusted input that could cause ReDoS.
+
 `attributes` : `string[]` - Array of [FS.stats](https://nodejs.org/api/fs.html#fs_class_fs_stats) attributes.
 
 `normalizePath` : `Boolean` - If true, Windows style paths will be normalized to UNIX style paths (/ instead of \\).
