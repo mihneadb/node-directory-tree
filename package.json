@@ -30,10 +30,6 @@
     "type": "individual",
     "url": "https://www.buymeacoffee.com/pxhxnsxsbn"
   },
-  "dependencies": {
-    "command-line-args": "^5.2.0",
-    "command-line-usage": "^6.1.1"
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",

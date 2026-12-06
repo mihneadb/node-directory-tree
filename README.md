@@ -6,6 +6,7 @@ Convert a directory tree to a JavaScript object.
 [![npm weekly downloads](https://img.shields.io/npm/dw/directory-tree)](https://www.npmjs.com/package/directory-tree)
 [![CI](https://img.shields.io/github/actions/workflow/status/mihneadb/node-directory-tree/node.js.yml?branch=master)](https://github.com/mihneadb/node-directory-tree/actions/workflows/node.js.yml)
 [![license](https://img.shields.io/npm/l/directory-tree)](./LICENSE)
+[![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](./package.json)
 
 ## Install
 
