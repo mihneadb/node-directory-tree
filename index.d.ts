@@ -35,6 +35,7 @@ declare namespace directoryTree {
     exclude?: RegExp | RegExp[];
     attributes?: (StatsDataKey | "type" | "extension")[];
     extensions?: RegExp;
+    /** Defaults to true in 3.x and false in 4.0.0. */
     followSymlinks?: boolean;
     depth?: number;
   }
