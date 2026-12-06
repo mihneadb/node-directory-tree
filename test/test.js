@@ -733,17 +733,40 @@ describe('directoryTree', () => {
       ]);
     });
 
+    it('should give identical results when reusing the same /g RegExp across two calls', () => {
+      const skipFile = path.join(tmpDir, 'skip-1.txt');
+      fs.writeFileSync(skipFile, 'x');
+      fs.writeFileSync(path.join(tmpDir, 'keep-1.txt'), 'x');
+
+      const excludeRe = /skip-/g;
+      expect(dirtree(skipFile, { exclude: excludeRe })).to.equal(null);
+      expect(dirtree(skipFile, { exclude: excludeRe })).to.equal(null);
+
+      const tree1 = dirtree(tmpDir, { exclude: excludeRe });
+      const tree2 = dirtree(tmpDir, { exclude: excludeRe });
+      expect(tree1.children.map(c => c.name)).to.deep.equal(['keep-1.txt']);
+      expect(tree2.children.map(c => c.name)).to.deep.equal(['keep-1.txt']);
+      expect(excludeRe.lastIndex).to.equal(0);
+
+      const singleTxtDir = path.join(tmpDir, 'single');
+      fs.mkdirSync(singleTxtDir);
+      fs.writeFileSync(path.join(singleTxtDir, 'only.txt'), 'x');
+      const extRe = /\.txt$/g;
+      expect(dirtree(singleTxtDir, { extensions: extRe }).children.map(c => c.name)).to.deep.equal(['only.txt']);
+      expect(dirtree(singleTxtDir, { extensions: extRe }).children.map(c => c.name)).to.deep.equal(['only.txt']);
+      expect(extRe.lastIndex).to.equal(0);
+    });
+
     it('should throw TypeError naming the option for invalid exclude values at call time', () => {
       fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'x');
       const missingPath = path.join(tmpDir, 'does-not-exist');
       const invalidValues = [
         'skip',
-        '',
         123,
-        0,
         true,
         {},
         ['skip'],
+        [/skip/, 'drop'],
         [/skip/, null],
         [/skip/, undefined],
         [/skip/, false],
@@ -763,9 +786,7 @@ describe('directoryTree', () => {
       const missingPath = path.join(tmpDir, 'does-not-exist');
       const invalidValues = [
         '.txt',
-        '',
         123,
-        0,
         true,
         {},
         [/\.txt$/],
@@ -778,11 +799,11 @@ describe('directoryTree', () => {
       });
     });
 
-    it('should ignore undefined, null, and false for exclude and extensions', () => {
+    it('should ignore falsy values and empty exclude array', () => {
       fs.writeFileSync(path.join(tmpDir, 'a.txt'), 'x');
       fs.writeFileSync(path.join(tmpDir, 'b.md'), 'x');
 
-      [undefined, null, false].forEach((ignored) => {
+      [undefined, null, false, '', 0, NaN].forEach((ignored) => {
         const tree = dirtree(tmpDir, { exclude: ignored, extensions: ignored });
         expect(tree.children.map(c => c.name).sort()).to.deep.equal(['a.txt', 'b.md']);
       });
