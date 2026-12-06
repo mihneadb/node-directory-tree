@@ -1,5 +1,6 @@
 'use strict';
 
+const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -452,6 +453,174 @@ describe('directoryTree', () => {
         { itemPath: 'C:/win_root/sub', callbackPath: 'C:/win_root/sub' },
         { itemPath: 'C:/win_root', callbackPath: 'C:/win_root' },
       ]);
+    });
+  });
+
+  describe('attributes allowlist', () => {
+    let tmpDir;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-attrs-'));
+      fs.writeFileSync(path.join(tmpDir, 'sample.txt'), 'hello world');
+      fs.mkdirSync(path.join(tmpDir, 'sub'));
+      fs.writeFileSync(path.join(tmpDir, 'sub', 'nested.txt'), 'nested');
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('should ignore forbidden prototype keys and Stats methods while keeping valid attributes', () => {
+      const tree = dirtree(tmpDir, {
+        attributes: ['__proto__', 'constructor', 'prototype', 'isFile', 'isDirectory', 'mtime'],
+      });
+
+      const fileNode = tree.children.find(child => child.name === 'sample.txt');
+      const dirNode = tree.children.find(child => child.name === 'sub');
+      expect(fileNode).to.exist;
+      expect(dirNode).to.exist;
+
+      [tree, dirNode, fileNode].forEach((node) => {
+        expect(Object.getPrototypeOf(node)).to.equal(Object.prototype);
+        expect(Object.prototype.hasOwnProperty.call(node, '__proto__')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'constructor')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'prototype')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'isFile')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'isDirectory')).to.equal(false);
+        expect(node.isFile).to.equal(undefined);
+        expect(node.isDirectory).to.equal(undefined);
+        expect(node.mtime).to.be.an.instanceOf(Date);
+      });
+
+      expect(({}).polluted).to.equal(undefined);
+    });
+
+    it('should silently ignore unknown, non-string, and Object.prototype attributes without clobbering item fields', () => {
+      const tree = dirtree(tmpDir, {
+        attributes: [
+          'nonexistent',
+          '',
+          'toString',
+          'valueOf',
+          'hasOwnProperty',
+          '_checkModeProperty',
+          'isSymbolicLink',
+          'path',
+          'name',
+          'children',
+          null,
+          undefined,
+          123,
+          {},
+          Symbol('attr'),
+        ],
+      });
+
+      const fileNode = tree.children.find(child => child.name === 'sample.txt');
+      expect(fileNode).to.exist;
+
+      const ignoredKeys = [
+        'nonexistent',
+        '',
+        'toString',
+        'valueOf',
+        'hasOwnProperty',
+        '_checkModeProperty',
+        'isSymbolicLink',
+        'null',
+        'undefined',
+        '123',
+        '[object Object]',
+      ];
+
+      [tree, fileNode].forEach((node) => {
+        expect(node.path).to.be.a('string');
+        expect(node.name).to.be.a('string');
+        ignoredKeys.forEach((key) => {
+          expect(Object.prototype.hasOwnProperty.call(node, key)).to.equal(false);
+        });
+      });
+
+      expect(tree.children).to.be.an('array');
+    });
+
+    it('should copy valid Stats data attributes including prototype getters and preserve special attributes', () => {
+      const dateAttrs = ['mtime', 'ctime', 'atime', 'birthtime'];
+      const numericAttrs = [
+        'mode',
+        'uid',
+        'gid',
+        'size',
+        'ino',
+        'dev',
+        'nlink',
+        'atimeMs',
+        'mtimeMs',
+        'ctimeMs',
+        'birthtimeMs',
+      ];
+      const optionalPlatformAttrs = ['blksize', 'blocks'];
+      const tree = dirtree(tmpDir, {
+        attributes: [...dateAttrs, ...numericAttrs, ...optionalPlatformAttrs, 'type', 'extension'],
+      });
+
+      const fileNode = tree.children.find(child => child.name === 'sample.txt');
+      expect(fileNode).to.exist;
+
+      [tree, fileNode].forEach((node) => {
+        dateAttrs.forEach((attr) => {
+          expect(node[attr]).to.be.an.instanceOf(Date);
+        });
+        numericAttrs.forEach((attr) => {
+          expect(node[attr]).to.be.a('number');
+        });
+        optionalPlatformAttrs.forEach((attr) => {
+          expect(Object.prototype.hasOwnProperty.call(node, attr)).to.equal(true);
+        });
+      });
+
+      expect(fileNode.type).to.equal('file');
+      expect(fileNode.extension).to.equal('.txt');
+      expect(fileNode.size).to.equal(Buffer.byteLength('hello world'));
+
+      expect(tree.type).to.equal('directory');
+      expect(Object.prototype.hasOwnProperty.call(tree, 'extension')).to.equal(false);
+      expect(tree.size).to.equal(Buffer.byteLength('hello world') + Buffer.byteLength('nested'));
+    });
+
+    it('should not leak methods or mutate prototype via CLI --attributes', () => {
+      const cliPath = path.join(__dirname, '..', 'bin', 'index.js');
+      const output = childProcess.execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          tmpDir,
+          '--attributes',
+          '__proto__,constructor,prototype,isFile,isDirectory,nonexistent,path,mtime,type,extension',
+        ],
+        { encoding: 'utf8' }
+      );
+
+      const parsed = JSON.parse(output);
+      const fileNode = parsed.children.find(child => child.name === 'sample.txt');
+      expect(fileNode).to.exist;
+
+      [parsed, fileNode].forEach((node) => {
+        expect(Object.getPrototypeOf(node)).to.equal(Object.prototype);
+        expect(node.path).to.be.a('string');
+        expect(node.mtime).to.be.a('string');
+        expect(Object.prototype.hasOwnProperty.call(node, '__proto__')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'constructor')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'prototype')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'isFile')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'isDirectory')).to.equal(false);
+        expect(Object.prototype.hasOwnProperty.call(node, 'nonexistent')).to.equal(false);
+      });
+
+      expect(parsed.type).to.equal('directory');
+      expect(fileNode.type).to.equal('file');
+      expect(fileNode.extension).to.equal('.txt');
+      expect(({}).polluted).to.equal(undefined);
     });
   });
 
