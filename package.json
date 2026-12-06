@@ -4,35 +4,54 @@
   "description": "Convert a directory tree to a JS object.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mihneadb/node-directory-tree"
+    "url": "git+https://github.com/mihneadb/node-directory-tree.git"
   },
   "keywords": [
     "directory",
     "tree"
   ],
   "main": "lib/directory-tree.js",
+  "types": "index.d.ts",
+  "bin": {
+    "directory-tree": "bin/index.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "index.d.ts"
+  ],
   "author": "Mihnea Dobrescu-Balaur",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/mihneadb/node-directory-tree/issues"
   },
-  "homepage": "https://github.com/mihneadb/node-directory-tree",
+  "homepage": "https://github.com/mihneadb/node-directory-tree#readme",
   "dependencies": {
     "command-line-args": "^5.2.0",
     "command-line-usage": "^6.1.1"
   },
   "devDependencies": {
-    "@types/node": "^18.11.17",
-    "chai": "^2.3.0",
-    "mocha": "^10.2.0",
-    "typescript": "^4.9.4"
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "chai": "^4.5.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "mocha": "^12.0.3",
+    "typescript": "^5.9.3"
   },
-  "bin": "bin/index.js",
+  "overrides": {
+    "mocha": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    }
+  },
   "engines": {
     "node": ">=10.0"
   },
   "scripts": {
+    "lint": "eslint .",
     "test": "mocha",
-    "test-ts": "./node_modules/.bin/tsc index.d.ts"
+    "test-ts": "tsc -p tsconfig.types.json",
+    "verify": "npm run lint && npm test && npm run test-ts"
   }
 }

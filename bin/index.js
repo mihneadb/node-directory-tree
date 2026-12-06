@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+'use strict';
 
 const fs = require('fs');
 const commandLineUsage = require('command-line-usage')
@@ -62,10 +63,10 @@ const usageNotes = [
 ]
 
 const usage = commandLineUsage(usageNotes)
-let options = null;
+let options;
 try {
     options = commandLineArgs(optionList)
-} catch(e) {
+} catch (_e) {
     console.log(usage);
     return;
 }
