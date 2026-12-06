@@ -2,6 +2,10 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+- Docs: README rewritten, FUNDING.yml and package.json funding added.
+
 ## 3.6.6
 
 - Types: `onEachFile` and `onEachDirectory` now accept `null`, `DirectoryTree` includes optional non-function `fs.Stats` data properties, and `options.attributes` excludes `fs.Stats` method names.

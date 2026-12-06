@@ -26,6 +26,10 @@
     "url": "https://github.com/mihneadb/node-directory-tree/issues"
   },
   "homepage": "https://github.com/mihneadb/node-directory-tree#readme",
+  "funding": {
+    "type": "individual",
+    "url": "https://www.buymeacoffee.com/pxhxnsxsbn"
+  },
   "dependencies": {
     "command-line-args": "^5.2.0",
     "command-line-usage": "^6.1.1"
