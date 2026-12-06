@@ -91,8 +91,8 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | `attributes` | `string[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). `__proto__`, `constructor`, `prototype`, unknown keys and methods are ignored. |
 | `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
 | `followSymlinks` | `boolean` | `true` | Follow symlinks (sets `isSymbolicLink: true`) with per-branch cycle detection. Set `false` to skip symlinks. |
-| `stayInRoot` | `boolean` | `false` | With `followSymlinks`, skip symlinks whose real target is outside the root's real path (or cannot be resolved). If the root is itself a symlink, its target is the boundary. |
-| `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root, counted in `readdir` order. Positive safe integer; other values throw `TypeError`. When entries are omitted the root gets `truncated: true`, and with the `size` attribute, directories cut short (and their parents) get `size: undefined`. |
+| `stayInRoot` | `boolean` | `false` | Walk from the root's resolved path. When following symlinks, skip links whose targets cannot be resolved or are outside the resolved root. |
+| `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root. The walk is depth-first, with siblings in `readdir` order. Requires a positive safe integer. Other values throw `TypeError`. When the cap omits an eligible entry, the root gets `truncated: true`. With the `size` attribute, directories cut short and their parents get `size: undefined`. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
 
 ```js
@@ -109,7 +109,7 @@ const tree = dirTree('./src', {
 
 `onEachFile` runs for each included file and `onEachDirectory` runs for each included directory once its entry is built. Both receive `(item, path, stats)`:
 
-- `item`: the node object (`path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, and any requested `attributes`)
+- `item` is the node object with `path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, `truncated` (set to `true` on the root directory if `maxEntries` cut the walk short), and any requested `attributes`.
 - `path`: the reported path string (normalized if `normalizePath` is `true`)
 - `stats`: the Node.js [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) instance
 
@@ -248,7 +248,7 @@ Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)
 
 ## Security notes
 
-- **Symlinks.** With the default `followSymlinks: true`, the walk can follow links outside the root. Use `{ followSymlinks: false }` for untrusted directories. With `stayInRoot: true`, the root and followed links are resolved using `fs.realpathSync.native` when available and `fs.realpathSync` otherwise. A target must equal the resolved root or start with the resolved root followed by a directory separator, adding one if needed. The comparison is case-sensitive on all platforms, including Windows. The walk reads the resolved target and uses the original traversal paths for results, callbacks, and `exclude` matching, with normalization applied if requested. Concurrent filesystem changes can race the check.
+- **Symlinks.** With the default `followSymlinks: true`, the walk can follow links outside the root. Use `{ followSymlinks: false }` for untrusted directories. With `stayInRoot: true`, the root and followed links are resolved using `fs.realpathSync.native` when available and `fs.realpathSync` otherwise. A target must equal the resolved root or start with the resolved root followed by a directory separator, adding one if needed. The comparison is case-sensitive on all platforms, including Windows. The walk starts at the resolved root and reads followed links through their resolved targets. It uses the original traversal paths for results, callbacks, and `exclude` matching, with normalization applied if requested. Concurrent filesystem changes can race the check.
 - **Large trees.** `maxEntries` caps the number of entries below the root. To detect truncation, the walk may inspect filtered entries and enumerate the entire first eligible directory it omits with `readdir`. Work per directory remains uncapped.
 - **Regular expressions (ReDoS):** `exclude` and `extensions` run as given—`exclude` against each entry's full path (which can be long in deep trees) and `extensions` against file extensions. Avoid untrusted patterns, including untrusted CLI `--exclude` input. Patterns with `g` or `y` flags run on a per-call copy with `lastIndex` reset.
 - **Unreadable and special entries:** Unreadable or vanished directories (`EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, `EBUSY`), broken symlinks, entries where `lstat` fails, and device/FIFO/socket files are skipped. Files that can be `lstat`-ed are still listed even if their contents are unreadable.

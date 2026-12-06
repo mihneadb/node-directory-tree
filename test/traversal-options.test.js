@@ -69,6 +69,25 @@ describe('traversal options', () => {
       expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
     });
 
+    it('walks the canonical directory when the input root contains a symlink and parent component', function () {
+      if (process.platform === 'win32') this.skip();
+      const link = path.join(temp, 'nested-link');
+      fs.symlinkSync(path.join(root, '..inside'), link, 'dir');
+      const input = [link, '..', '..inside'].join(path.sep);
+      const reportedFile = path.join(input, 'kept.txt');
+
+      for (const followSymlinks of [true, false]) {
+        const files = [];
+        const tree = dirTree(input, { stayInRoot: true, followSymlinks },
+          (_item, entry) => files.push(entry));
+        expect(tree.path).to.equal(input);
+        expect(tree.name).to.equal('..inside');
+        expect(tree).to.not.have.property('isSymbolicLink');
+        expect(tree.children).to.deep.equal([{ path: reportedFile, name: 'kept.txt' }]);
+        expect(files).to.deep.equal([reportedFile]);
+      }
+    });
+
     it('uses native realpath for the root and followed links when available', () => {
       const realpathSync = fs.realpathSync;
       const lookups = [];
@@ -82,7 +101,7 @@ describe('traversal options', () => {
         const tree = dirTree(root, { stayInRoot: true });
         expect(tree.children.map(child => child.name)).to.include('inside-link');
         expect(lookups[0]).to.equal(root);
-        expect(lookups).to.include(path.join(root, 'inside-link'));
+        expect(lookups).to.include(path.join(realpathSync.native(root), 'inside-link'));
       } finally {
         fs.realpathSync = realpathSync;
       }
@@ -124,8 +143,9 @@ describe('traversal options', () => {
 
     it('falls back to JS realpath and skips a link it cannot resolve', () => {
       const realpathSync = fs.realpathSync;
+      const realRoot = realpathSync(root);
       fs.realpathSync = function (entry, ...args) {
-        if (entry === path.join(root, 'inside.txt')) throw new Error('realpath failed');
+        if (entry === path.join(realRoot, 'inside.txt')) throw new Error('realpath failed');
         return realpathSync.call(this, entry, ...args);
       };
 
