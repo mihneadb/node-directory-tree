@@ -13,7 +13,7 @@ const scenarios = {
   balanced: {},
   attributes: { attributes: ['size', 'type', 'extension', 'mtime'] },
   extensions: { extensions: /^\.js$/ },
-  exclude: { exclude: /[\\/]d0(?:[\\/]|$)/ },
+  exclude: {},
   depth: { depth: 2 },
 };
 const methods = ['lstatSync', 'statSync', 'readdirSync', 'realpathSync'];
@@ -61,21 +61,22 @@ function countEntries(tree) {
 
 function measure(lib, root, name, runs) {
   const calls = Object.fromEntries(methods.map(method => [method, 0]));
-  for (const method of methods) {
-    const original = fs[method];
+  const originals = methods.map(method => fs[method]);
+  methods.forEach((method, i) => {
     fs[method] = Object.assign(function (...args) {
       calls[method]++;
-      return original.apply(this, args);
-    }, original);
-  }
+      return originals[i].apply(this, args);
+    }, originals[i]);
+  });
 
   const tree = require(lib);
-  const options = scenarios[name];
+  for (const method of methods) calls[method] = 0;
+  const options = name === 'exclude'
+    ? { exclude: new RegExp(`^${root.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}[\\\\/](?:.*[\\\\/])?d0(?:[\\\\/]|$)`) }
+    : scenarios[name];
   const startRss = process.resourceUsage().maxRSS;
   const entries = countEntries(tree(root, options));
-  for (const method of methods) {
-    calls[method] = 0;
-  }
+  methods.forEach((method, i) => { fs[method] = originals[i]; });
 
   const times = [];
   for (let i = 0; i < runs; i++) {
@@ -88,10 +89,6 @@ function measure(lib, root, name, runs) {
   const middle = Math.floor(runs / 2);
   const medianMs = runs % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2;
   const p95Ms = times[Math.ceil(runs * 0.95) - 1];
-
-  for (const method of methods) {
-    calls[method] /= runs;
-  }
   return { name, entries, medianMs, p95Ms, entriesPerSecond: entries * 1000 / medianMs, calls, peakRssKiB };
 }
 

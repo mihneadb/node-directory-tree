@@ -14,7 +14,9 @@ exclude directories named `d0`, or stop at depth two.
 Each scenario runs in a fresh process with one warm-up. Setup and cleanup are
 outside the timings. Entries/s divides the number of returned nodes, including
 the root, by the median time. P95 uses nearest rank. The four filesystem columns
-count wrapped Node fs calls per timed traversal. Peak RSS is the increase in the
+count Node fs calls during the warm-up traversal. Timed runs use the unwrapped
+fs methods, so counting adds no overhead to the timings. Peak RSS is the
+increase in the
 process high-water mark from immediately before warm-up through the timed runs.
 
 ## Compare two refs
@@ -30,17 +32,17 @@ npm run --silent bench
 
 ## Baseline
 
-`master` before any performance work. Node v26.13.1 · 12 logical CPUs · 15 runs per scenario
+Library at `3c079f8` (unchanged on `master` `f4cfedd`). Node v24.22.1 · 8 logical CPUs · 15 runs per scenario. P95 is noisy on a shared machine; compare medians.
 
 | Scenario | Entries | Median ms | P95 ms | Entries/s | lstat | stat | readdir | realpath | Peak RSS Δ KiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| wide | 20001 | 97.35 | 109.53 | 205465 | 20001 | 0 | 1 | 0 | 115156 |
-| deep | 301 | 21.64 | 23.94 | 13912 | 301 | 0 | 301 | 0 | 18048 |
-| balanced | 11111 | 68.61 | 76.24 | 161952 | 11111 | 0 | 1111 | 0 | 81872 |
-| attributes | 11111 | 81.54 | 90.92 | 136257 | 11111 | 0 | 1111 | 0 | 118232 |
-| extensions | 3573 | 68.88 | 72.75 | 51872 | 11111 | 0 | 1111 | 0 | 51528 |
-| exclude | 8110 | 52.59 | 59.80 | 154215 | 8201 | 0 | 820 | 0 | 52380 |
-| depth | 111 | 1.71 | 5.97 | 65088 | 111 | 0 | 111 | 0 | 11264 |
+| wide | 20001 | 60.60 | 178.16 | 330030 | 20001 | 0 | 1 | 0 | 125412 |
+| deep | 301 | 7.62 | 9.56 | 39523 | 301 | 0 | 301 | 0 | 17056 |
+| balanced | 11111 | 33.47 | 144.20 | 331966 | 11111 | 0 | 1111 | 0 | 50480 |
+| attributes | 11111 | 51.87 | 101.80 | 214190 | 11111 | 0 | 1111 | 0 | 185460 |
+| extensions | 3573 | 36.80 | 56.38 | 97096 | 11111 | 0 | 1111 | 0 | 49460 |
+| exclude | 8110 | 26.48 | 37.21 | 306229 | 8201 | 0 | 820 | 0 | 51288 |
+| depth | 111 | 0.79 | 10.23 | 140270 | 111 | 0 | 111 | 0 | 10148 |
 
 ## Performance opportunities
 
@@ -60,6 +62,6 @@ the baseline, including exact serialized output and callback order and arguments
    basename, native path construction and the reported path passed to callbacks.
 3. **Reduce Stats attribute lookup work.** For the attributes scenario, a fast
    path for ordinary Stats data fields could simplify 10,000 size lookups;
-   mtime needs its getter semantics. Expect a small part of the roughly 13 ms
+   mtime needs its getter semantics. Expect a small part of the
    attributes overhead and zero filesystem call savings. Preserve attribute
    order, accessor receivers and handling of custom or forbidden names.
