@@ -319,7 +319,6 @@ describe('directoryTree lstat-first and symlink handling', () => {
 
       try {
         const tree = dirtree(root, { followSymlinks: true });
-        // 1 (root) + 50 (links); bounded linearly, not O(N^2) (~2501)
         expect(readdirCalls).to.equal(51);
         const linkChildren = tree.children.filter((c) => c.name.startsWith('link_'));
         expect(linkChildren).to.have.lengthOf(50);

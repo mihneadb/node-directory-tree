@@ -1,7 +1,6 @@
 import { createHash } from 'crypto';
 import dirTree = require('..');
 
-// Basic invocation and return type properties
 const basic: dirTree.DirectoryTree = dirTree('./test/test_data');
 const treePath: string = basic.path;
 const treeName: string = basic.name;
@@ -11,7 +10,6 @@ const treeChildren: dirTree.DirectoryTree[] | undefined = basic.children;
 const treeExt: string | undefined = basic.extension;
 const treeSymlink: boolean | undefined = basic.isSymbolicLink;
 
-// Optional non-function fs.Stats data properties on DirectoryTree
 const statNumbers: (number | undefined)[] = [
   basic.dev,
   basic.ino,
@@ -41,7 +39,6 @@ void basic.isSymbolicLink?.();
 // @ts-expect-error Stats data properties are optional under strict
 const nonOptionalMtime: Date = basic.mtime;
 
-// Options coverage
 const withOptions: dirTree.DirectoryTree = dirTree('./test/test_data', {
   normalizePath: true,
   exclude: /some_dir/,
@@ -85,7 +82,6 @@ const withMultiExclude: dirTree.DirectoryTree = dirTree('./test/test_data', {
   exclude: [/some_dir/, /another_dir/],
 });
 
-// Callbacks with custom generics and null placeholders
 interface FileMeta {
   tag: string;
 }

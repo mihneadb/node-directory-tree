@@ -148,7 +148,9 @@ describe('CLI (bin/index.js)', () => {
     expectCliError(runCli([tmpDir, '-e', '--pretty']), /--exclude requires/i);
     expectCliError(runCli(['-px']), /unknown option: -x/i);
     expectCliError(runCli(['--', tmpDir]), /unknown value/i);
-    expectCliError(runCli(['--constructor', tmpDir]), /unknown option/i);
+    for (const flag of ['--unknown-flag', '--constructor']) {
+      expectCliError(runCli([flag, tmpDir]), /unknown option/i);
+    }
   });
 
   it('prints usage to stdout with exit 0 for --help and -h without old typos', () => {
@@ -161,10 +163,6 @@ describe('CLI (bin/index.js)', () => {
       expect(res.stdout).to.not.include('Folder-tree');
       expect(res.stdout).to.not.include('Used for generates');
     }
-  });
-
-  it('fails with exit 1 on unknown flags', () => {
-    expectCliError(runCli(['--unknown-flag', tmpDir]), /unknown option/i);
   });
 
   it('fails with exit 1 when path is missing', () => {
