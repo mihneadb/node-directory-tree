@@ -25,7 +25,7 @@ const tree = dirTree('photos', {
 
 By default, files only have `path` and `name`, and directories only have `path`, `name`, and `children`. Fields like `size`, `type`, `extension`, or `fs.Stats` properties (such as `mode` or `mtime`) are included only when listed in `attributes`.
 
-For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/ski.png` (100 bytes), and `winter/snowboard.jpg` (100 bytes), the call above returns:
+For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/ski.png` (100 bytes), and `winter/snowboard.jpg` (100 bytes), the call above returns (POSIX paths; pass `normalizePath: true` for forward slashes on Windows):
 
 ```json
 {
@@ -75,7 +75,7 @@ For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/s
 }
 ```
 
-Returns `null` if the root path does not exist, cannot be read, is excluded, or is not a regular file or directory.
+Returns `null` if the root path does not exist, cannot be read, is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. Unexpected read errors (anything other than the ones listed under Security notes) are thrown.
 
 ## Options
 
@@ -106,7 +106,7 @@ const tree = dirTree('./src', {
 
 `onEachFile` runs for each included file and `onEachDirectory` runs for each included directory (after `children` and `attributes` are set). Both receive `(item, path, stats)`:
 
-- `item`: the node object (`path`, `name`, `children` for directories, and any requested `attributes`)
+- `item`: the node object (`path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, and any requested `attributes`)
 - `path`: the reported path string (normalized if `normalizePath` is `true`)
 - `stats`: the Node.js [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) instance
 
@@ -120,7 +120,7 @@ const tree = dirTree(
     console.log('file:', path, stats.size);
   },
   (item, path) => {
-    console.log('dir:', path, item.children.length);
+    console.log('dir:', path, (item.children || []).length);
   }
 );
 ```
@@ -138,7 +138,7 @@ const tree = dirTree('folder', {
 });
 ```
 
-For `folder/` containing `file1.txt` (100 bytes), `file2.txt` (200 bytes), and `subfolder/file3.txt` (300 bytes), `tree` is:
+For `folder/` containing `file1.txt` (100 bytes), `file2.txt` (200 bytes), and `subfolder/file3.txt` (300 bytes), `tree` is (POSIX paths):
 
 ```js
 {
@@ -182,14 +182,34 @@ npx directory-tree ./src --attributes size,type,extension --pretty
 npx directory-tree ./src -e "node_modules|\.git" --depth 1 -o ./tree.json
 ```
 
+Output of `directory-tree --help`:
+
 ```
--p, --path <string>      The input directory or file to process (positional or flag). Required.
--e, --exclude <string>   Exclude paths matching a regular expression. Example: -e "test_data/some_dir$|js|\.DS_Store"
--o, --output <string>    Write JSON output to the specified file. Overwrites if it exists.
--d, --depth <number>     Limit directory traversal to a non-negative integer depth. Combined with size, directories at the depth limit have size: undefined.
---attributes <string>    Comma-separated file attributes to include. Example: --attributes size,type,extension. With depth, directories at the depth limit have size: undefined.
---pretty                 Pretty-print JSON output.
--h, --help               Print this usage guide.
+directory-tree
+
+  Generate a JSON representation of a directory tree.
+
+Usage
+
+  $ directory-tree <path> [options]
+  $ directory-tree --path <path> [options]
+
+Options
+
+  -p, --path string      The input directory or file to process (positional or
+                         flag). Required.
+  -e, --exclude string   Exclude paths matching a regular expression. Example:
+                         -e "test_data/some_dir$|js|\.DS_Store"
+  -o, --output string    Write JSON output to the specified file. Overwrites if
+                         it exists.
+  -d, --depth number     Limit directory traversal to a non-negative integer
+                         depth. Combined with size, directories at the depth
+                         limit have size: undefined.
+  --attributes string    Comma-separated file attributes to include. Example:
+                         --attributes size,type,extension. With depth,
+                         directories at the depth limit have size: undefined.
+  --pretty               Pretty-print JSON output.
+  -h, --help             Print this usage guide.
 ```
 
 Exit codes: `0` on success (including `--help`), `1` on error (writes a single `Error: ...` line to stderr).
@@ -230,7 +250,11 @@ Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)
 
 ## Node support and compatibility
 
-The package currently supports Node.js `>=10.0` (CI tests Node 20, 22, and 24 on Linux and Node 22 on Windows) and follows [SemVer](https://semver.org/). A future major release will raise the floor to Node 22 and change the `followSymlinks` default to `false`; breaking changes are always announced first with a deprecation notice in a minor release, and users on older Node versions can stay on the `3.x` line. See [CHANGELOG.md](./CHANGELOG.md) for release and migration notes.
+The package declares Node.js `>=10.0`. CI runs Node 20, 22 and 24 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
+
+Planned for the next major release: a Node 22 floor and `followSymlinks` defaulting to `false`. Breaking changes will be announced first with a deprecation notice in a minor release. Users on older Node versions can stay on the `3.x` line.
+
+Release notes and migration notes live in [CHANGELOG.md](./CHANGELOG.md).
 
 ## Contributing
 
