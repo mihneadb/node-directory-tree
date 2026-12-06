@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+### Internal
+
+- Simplify library traversal and CLI option parsing.
+
 ## 3.7.0
 
 ### Added
