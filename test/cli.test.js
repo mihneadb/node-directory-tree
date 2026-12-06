@@ -77,6 +77,8 @@ describe('CLI (bin/index.js)', () => {
 
   it('supports inline values containing equals signs and leading dashes', () => {
     const outFile = path.join(tmpDir, 'eq=out.json');
+    const dashed = path.join(tmpDir, 'x--pretty.txt');
+    fs.writeFileSync(dashed, 'x');
     try {
       const res = runCli([
         '--path=' + tmpDir,
@@ -95,7 +97,9 @@ describe('CLI (bin/index.js)', () => {
       expect(tree.type).to.equal('directory');
       expect(tree.children.find((child) => child.name === 'a.txt').size).to.equal(5);
       expect(tree.children.find((child) => child.name === 'sub').children).to.equal(undefined);
+      expect(tree.children.map((child) => child.name)).to.not.include('x--pretty.txt');
     } finally {
+      fs.rmSync(dashed, { force: true });
       fs.rmSync(outFile, { force: true });
     }
   });
