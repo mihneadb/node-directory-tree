@@ -52,6 +52,7 @@
     "lint": "eslint .",
     "test": "mocha",
     "test-ts": "tsc -p tsconfig.types.json",
-    "verify": "npm run lint && npm test && npm run test-ts"
+    "verify": "npm run lint && npm test && npm run test-ts",
+    "bench": "node bench/run.js"
   }
 }

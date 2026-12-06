@@ -1,0 +1,65 @@
+# Directory tree benchmark
+
+Use Node 18 or later. Run `npm run --silent bench` for Markdown or
+`npm run --silent bench -- --json` for JSON. Use `--runs N` to change the
+default of 15 timed traversals. The runner uses only Node built-ins and
+`package.json` excludes `bench/` from the npm package.
+
+The fixtures use a fixed seed for file extensions and sizes. The wide tree has
+20,000 files in one directory. The deep tree has 300 levels below the root.
+The balanced tree branches ten ways through depth four, with files at depth
+four. Its variants request size, type, extension and mtime, keep only JS files,
+exclude directories named `d0`, or stop at depth two.
+
+Each scenario runs in a fresh process with one warm-up. Setup and cleanup are
+outside the timings. Entries/s divides the number of returned nodes, including
+the root, by the median time. P95 uses nearest rank. The four filesystem columns
+count wrapped Node fs calls per timed traversal. Peak RSS is the increase in the
+process high-water mark from immediately before warm-up through the timed runs.
+
+## Compare two refs
+
+Run both refs on the same machine with the same Node version and compare
+medians and call counts. Point `--lib` at another checkout's library file:
+
+```bash
+git worktree add ../dt-base master
+npm run --silent bench -- --lib ../dt-base/lib/directory-tree.js
+npm run --silent bench
+```
+
+## Baseline
+
+`master` before any performance work. Node v26.13.1 · 12 logical CPUs · 15 runs per scenario
+
+| Scenario | Entries | Median ms | P95 ms | Entries/s | lstat | stat | readdir | realpath | Peak RSS Δ KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| wide | 20001 | 97.35 | 109.53 | 205465 | 20001 | 0 | 1 | 0 | 115156 |
+| deep | 301 | 21.64 | 23.94 | 13912 | 301 | 0 | 301 | 0 | 18048 |
+| balanced | 11111 | 68.61 | 76.24 | 161952 | 11111 | 0 | 1111 | 0 | 81872 |
+| attributes | 11111 | 81.54 | 90.92 | 136257 | 11111 | 0 | 1111 | 0 | 118232 |
+| extensions | 3573 | 68.88 | 72.75 | 51872 | 11111 | 0 | 1111 | 0 | 51528 |
+| exclude | 8110 | 52.59 | 59.80 | 154215 | 8201 | 0 | 820 | 0 | 52380 |
+| depth | 111 | 1.71 | 5.97 | 65088 | 111 | 0 | 111 | 0 | 11264 |
+
+## Performance opportunities
+
+Estimates below are hypotheses for this workload. Compare each change against
+the baseline, including exact serialized output and callback order and arguments.
+
+1. **Use directory entries when stat metadata is unnecessary.** Reading with
+   `withFileTypes` could avoid up to 20,000 child lstat calls in wide and 11,110
+   in balanced, likely saving tens of milliseconds. Keep stats for the root,
+   symlinks, requested stat attributes and callbacks that receive stats. Check
+   special file handling. Skipping stat can retain files that vanished after
+   readdir. `withFileTypes` arrived in Node 10.10. Node 10.0–10.9 need a fallback
+   in 3.x.
+2. **Reuse names from readdir.** Pass each raw child name to the walker to skip
+   20,000 basename calls in wide and 11,110 in balanced. Expect low single-digit
+   milliseconds on wide and zero filesystem call savings. Preserve the root
+   basename, native path construction and the reported path passed to callbacks.
+3. **Reduce Stats attribute lookup work.** For the attributes scenario, a fast
+   path for ordinary Stats data fields could simplify 10,000 size lookups;
+   mtime needs its getter semantics. Expect a small part of the roughly 13 ms
+   attributes overhead and zero filesystem call savings. Preserve attribute
+   order, accessor receivers and handling of custom or forbidden names.
