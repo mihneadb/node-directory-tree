@@ -75,7 +75,7 @@ For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/s
 }
 ```
 
-Returns `null` if the root path does not exist, cannot be read, is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. Errors from reading a directory other than the ones listed under Security notes (for example `EIO`) are thrown.
+Returns `null` if the root path does not exist (or `lstat` fails on it), is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. If listing a directory fails with an error other than the ones named under Security notes (for example `EIO` from `readdir`), the error is thrown.
 
 ## Options
 
@@ -104,7 +104,7 @@ const tree = dirTree('./src', {
 
 ### Callbacks
 
-`onEachFile` runs for each included file and `onEachDirectory` runs for each included directory, after its `children` and `attributes` are set. Both receive `(item, path, stats)`:
+`onEachFile` runs for each included file and `onEachDirectory` runs for each included directory once its entry is built. Both receive `(item, path, stats)`:
 
 - `item`: the node object (`path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, and any requested `attributes`)
 - `path`: the reported path string (normalized if `normalizePath` is `true`)
@@ -238,7 +238,7 @@ const tree: dirTree.DirectoryTree<CustomFields> = dirTree(
   addId
 );
 
-console.log(tree.name, tree.custom?.id);
+if (tree) console.log(tree.name, tree.custom?.id);
 ```
 
 Callbacks may be `null` (for example `dirTree(path, opts, null, onEachDirectory)`), and `DirectoryTree` includes optional `fs.Stats` data properties such as `mtime` when requested via `attributes`.
