@@ -78,6 +78,8 @@ const tree = dirTree("./test/test_data", { extensions: /\.txt$/ }, null, (item, 
 
 `extensions` : `RegExp` - A RegExp matched against each file's lowercase extension; only matching files are included.
 
+`exclude` and `extensions` accept a `RegExp` (or `RegExp[]` for `exclude`); falsy values are ignored and any other truthy value throws a `TypeError`. Global (`g`) and sticky (`y`) patterns run on a per-call copy with `lastIndex` reset before each match, leaving the caller's `RegExp` unchanged. Patterns run as given—and `exclude` matches full paths, which can be long in deep trees—so avoid untrusted input that could cause ReDoS.
+
 `attributes` : `string[]` - Array of [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data keys (non-function properties) to include, plus `'type'` (`'file'` or `'directory'`) and `'extension'` (files only).
 
 `normalizePath` : `boolean` - If `true`, Windows-style paths are normalized to UNIX-style paths (`/` instead of `\`).
