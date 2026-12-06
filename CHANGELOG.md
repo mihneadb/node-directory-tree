@@ -1,0 +1,19 @@
+# Changelog
+
+Versions follow [semver](https://semver.org). Each entry lists what changed for users.
+
+## 3.6.3
+
+- Fixed: `exclude` and `extensions` patterns with the `g` or `y` flag no longer skip or misreport entries (matching is stateful on a shared RegExp); they now run on a per-call copy.
+- Changed: a truthy `exclude` or `extensions` value that is not a `RegExp` (or, for `exclude`, an array of `RegExp`) now throws a `TypeError`. This includes duck-typed objects such as `{ test() {} }` and sparse arrays, which previously worked by accident. Falsy values (`undefined`, `null`, `false`, `''`, `0`) and an empty `exclude` array are still ignored.
+
+## 3.6.2
+
+- Fixed: symlinks are checked with `lstat` first, and symlink loops are detected per branch by device and inode, so repeated links to the same directory are handled consistently and cycles terminate.
+
+## 3.6.1
+
+- Fixed: `attributes` copies only plain `fs.Stats` data (no functions, `__proto__`, `constructor` or `prototype`).
+- Fixed: directories that disappear or cannot be read during a walk (`ENOENT`, `ENOTDIR`, `EACCES`, `EPERM`, `EBUSY`) are skipped instead of aborting the walk. Other errors still throw.
+- Fixed: callbacks and `exclude` receive the same path as `item.path`, normalized when `normalizePath` is set.
+- Internal: ESLint, TypeScript type checks, CI on Node 20/22/24 and Windows, pinned GitHub Actions, `AGENTS.md`.
