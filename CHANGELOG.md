@@ -2,7 +2,7 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
-## Unreleased
+## 3.6.8
 
 - Removed all runtime dependencies. CLI parsing and JSON output are unchanged.
 - Changed: help text is plain (no ANSI styling, including in color-capable terminals) and uses a fixed 80-column layout, and a pathologically long short-option cluster (over 100,000 characters), which used to crash with a stack overflow, is now parsed like any other argument (it can succeed or report a normal error). Exit codes for all other inputs are the same.
