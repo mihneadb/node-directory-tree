@@ -4,6 +4,7 @@ const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const vm = require('vm');
 const expect = require('chai').expect;
 const dirtree = require('../lib/directory-tree');
 const testTree = require('./fixture.js');
@@ -621,6 +622,173 @@ describe('directoryTree', () => {
       expect(fileNode.type).to.equal('file');
       expect(fileNode.extension).to.equal('.txt');
       expect(({}).polluted).to.equal(undefined);
+    });
+  });
+
+  describe('regex handling', () => {
+    let tmpDir;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-regex-'));
+    });
+
+    afterEach(() => {
+      if (tmpDir) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        tmpDir = null;
+      }
+    });
+
+    it('should apply global (/g) exclude RegExp consistently across many files without mutating lastIndex', () => {
+      for (let i = 1; i <= 6; i++) {
+        fs.writeFileSync(path.join(tmpDir, `skip-${i}.txt`), 'x');
+        fs.writeFileSync(path.join(tmpDir, `drop-${i}.txt`), 'x');
+      }
+      fs.writeFileSync(path.join(tmpDir, 'keep-1.txt'), 'x');
+      fs.writeFileSync(path.join(tmpDir, 'keep-2.txt'), 'x');
+
+      const singleRe = /skip-/g;
+      singleRe.lastIndex = 5;
+      const singleTree = dirtree(tmpDir, { exclude: singleRe });
+      const singleNames = singleTree.children.map(c => c.name).sort();
+      expect(singleNames.filter(n => n.startsWith('skip-'))).to.deep.equal([]);
+      expect(singleNames).to.include('keep-1.txt');
+      expect(singleNames).to.include('keep-2.txt');
+      expect(singleRe.lastIndex).to.equal(5);
+
+      const re1 = /skip-/g;
+      const re2 = /drop-/g;
+      re1.lastIndex = 4;
+      re2.lastIndex = 3;
+      const arrayTree = dirtree(tmpDir, { exclude: [re1, re2] });
+      expect(arrayTree.children.map(c => c.name).sort()).to.deep.equal(['keep-1.txt', 'keep-2.txt']);
+      expect(re1.lastIndex).to.equal(4);
+      expect(re2.lastIndex).to.equal(3);
+    });
+
+    it('should apply sticky (/y) exclude RegExp consistently across many files and preserve sticky semantics', () => {
+      for (let i = 1; i <= 6; i++) {
+        fs.writeFileSync(path.join(tmpDir, `skip-${i}.txt`), 'x');
+      }
+      fs.writeFileSync(path.join(tmpDir, 'keep-1.txt'), 'x');
+      fs.writeFileSync(path.join(tmpDir, 'keep-2.txt'), 'x');
+
+      const stickyMatch = /.*skip-/y;
+      stickyMatch.lastIndex = 3;
+      const tree = dirtree(tmpDir, { exclude: stickyMatch });
+      expect(tree.children.map(c => c.name).sort()).to.deep.equal(['keep-1.txt', 'keep-2.txt']);
+      expect(stickyMatch.lastIndex).to.equal(3);
+
+      const stickyAnchored = /skip-/y;
+      const anchoredTree = dirtree(tmpDir, { exclude: stickyAnchored });
+      expect(anchoredTree.children).to.have.lengthOf(8);
+    });
+
+    it('should apply global (/g) and sticky (/y) extensions RegExp consistently across many files', () => {
+      const txtFiles = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt'];
+      txtFiles.forEach(name => fs.writeFileSync(path.join(tmpDir, name), 'x'));
+      fs.writeFileSync(path.join(tmpDir, 'note.md'), 'x');
+
+      const globalExt = /\.txt$/g;
+      globalExt.lastIndex = 2;
+      const globalTree = dirtree(tmpDir, { extensions: globalExt });
+      expect(globalTree.children.map(c => c.name).sort()).to.deep.equal(txtFiles);
+      expect(globalExt.lastIndex).to.equal(2);
+
+      const stickyExt = /\.txt$/y;
+      stickyExt.lastIndex = 2;
+      const stickyTree = dirtree(tmpDir, { extensions: stickyExt });
+      expect(stickyTree.children.map(c => c.name).sort()).to.deep.equal(txtFiles);
+      expect(stickyExt.lastIndex).to.equal(2);
+    });
+
+    it('should accept cross-realm RegExp instances for exclude and extensions', () => {
+      for (let i = 1; i <= 4; i++) {
+        fs.writeFileSync(path.join(tmpDir, `skip-${i}.txt`), 'x');
+        fs.writeFileSync(path.join(tmpDir, `keep-${i}.txt`), 'x');
+      }
+      fs.writeFileSync(path.join(tmpDir, 'keep-1.md'), 'x');
+
+      const crossExclude = vm.runInNewContext('/skip-/');
+      const tree1 = dirtree(tmpDir, { exclude: crossExclude });
+      expect(tree1.children.map(c => c.name).sort()).to.deep.equal([
+        'keep-1.md',
+        'keep-1.txt',
+        'keep-2.txt',
+        'keep-3.txt',
+        'keep-4.txt',
+      ]);
+
+      const crossExcludeGlobal = vm.runInNewContext('/skip-/g');
+      const crossExtGlobal = vm.runInNewContext('/\\.txt$/g');
+      const tree2 = dirtree(tmpDir, {
+        exclude: [crossExcludeGlobal],
+        extensions: crossExtGlobal,
+      });
+      expect(tree2.children.map(c => c.name).sort()).to.deep.equal([
+        'keep-1.txt',
+        'keep-2.txt',
+        'keep-3.txt',
+        'keep-4.txt',
+      ]);
+    });
+
+    it('should throw TypeError naming the option for invalid exclude values at call time', () => {
+      fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'x');
+      const missingPath = path.join(tmpDir, 'does-not-exist');
+      const invalidValues = [
+        'skip',
+        '',
+        123,
+        0,
+        true,
+        {},
+        ['skip'],
+        [/skip/, null],
+        [/skip/, undefined],
+        [/skip/, false],
+        new Array(1),
+      ];
+
+      invalidValues.forEach((value) => {
+        expect(() => dirtree(tmpDir, { exclude: value })).to.throw(TypeError, /exclude/);
+        expect(() => dirtree(missingPath, { exclude: value })).to.throw(TypeError, /exclude/);
+      });
+    });
+
+    it('should throw TypeError naming the option for invalid extensions values at call time', () => {
+      fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'x');
+      const emptyDir = path.join(tmpDir, 'empty');
+      fs.mkdirSync(emptyDir);
+      const missingPath = path.join(tmpDir, 'does-not-exist');
+      const invalidValues = [
+        '.txt',
+        '',
+        123,
+        0,
+        true,
+        {},
+        [/\.txt$/],
+      ];
+
+      invalidValues.forEach((value) => {
+        expect(() => dirtree(tmpDir, { extensions: value })).to.throw(TypeError, /extensions/);
+        expect(() => dirtree(emptyDir, { extensions: value })).to.throw(TypeError, /extensions/);
+        expect(() => dirtree(missingPath, { extensions: value })).to.throw(TypeError, /extensions/);
+      });
+    });
+
+    it('should ignore undefined, null, and false for exclude and extensions', () => {
+      fs.writeFileSync(path.join(tmpDir, 'a.txt'), 'x');
+      fs.writeFileSync(path.join(tmpDir, 'b.md'), 'x');
+
+      [undefined, null, false].forEach((ignored) => {
+        const tree = dirtree(tmpDir, { exclude: ignored, extensions: ignored });
+        expect(tree.children.map(c => c.name).sort()).to.deep.equal(['a.txt', 'b.md']);
+      });
+
+      const emptyExcludeTree = dirtree(tmpDir, { exclude: [] });
+      expect(emptyExcludeTree.children.map(c => c.name).sort()).to.deep.equal(['a.txt', 'b.md']);
     });
   });
 
