@@ -391,29 +391,21 @@ describe('directoryTree', () => {
       const subDirPath = path.join(rootPath, 'sub');
       const filePath = path.join(rootPath, 'file.txt');
 
-      const originalStatSync = fs.statSync;
       const originalLstatSync = fs.lstatSync;
       const originalReaddirSync = fs.readdirSync;
 
-      const fileStats = { isFile: () => true, isDirectory: () => false };
-      const dirStats = { isFile: () => false, isDirectory: () => true };
-      const nonSymlinkLstat = { isSymbolicLink: () => false };
+      const fileLstat = { isSymbolicLink: () => false, isFile: () => true, isDirectory: () => false };
+      const dirLstat = { isSymbolicLink: () => false, isFile: () => false, isDirectory: () => true };
 
       const statCalls = [];
-      fs.statSync = function (p, ...args) {
+      fs.lstatSync = function (p, ...args) {
         if (p === rootPath || p === subDirPath) {
           statCalls.push(p);
-          return dirStats;
+          return dirLstat;
         }
         if (p === filePath) {
           statCalls.push(p);
-          return fileStats;
-        }
-        return originalStatSync.apply(this, [p, ...args]);
-      };
-      fs.lstatSync = function (p, ...args) {
-        if (p === rootPath || p === subDirPath || p === filePath) {
-          return nonSymlinkLstat;
+          return fileLstat;
         }
         return originalLstatSync.apply(this, [p, ...args]);
       };
@@ -441,7 +433,6 @@ describe('directoryTree', () => {
           }
         );
       } finally {
-        fs.statSync = originalStatSync;
         fs.lstatSync = originalLstatSync;
         fs.readdirSync = originalReaddirSync;
       }
