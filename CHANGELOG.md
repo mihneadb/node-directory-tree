@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 3.6.5
+
+- Fixed: the CLI reports errors on stderr as one `Error: ...` line and exits with code 1 (unknown flags, missing path, unreadable or nonexistent path, invalid `--exclude` regex, `--depth` that is not a non-negative integer, missing option values, unwritable `--output`). Previously these printed to stdout, exited 0, or crashed with a stack trace.
+- Changed: a root path matched by `--exclude` now exits 1, like any other empty result. Output of successful runs is byte-identical to 3.6.4.
+- Docs: README documents the positional path and `-h`; help text typos fixed.
+
 ## 3.6.4
 
 - Docs: README corrected (callback arguments, `extensions` semantics, `exclude` on files, `followSymlinks`, `attributes`, `size`, TypeScript example) and CHANGELOG added. No runtime changes.
