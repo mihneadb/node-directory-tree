@@ -2,7 +2,7 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
-## Unreleased
+## 3.6.7
 
 - Docs: README rewritten, FUNDING.yml and package.json funding added.
 
