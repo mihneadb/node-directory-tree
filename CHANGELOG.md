@@ -2,6 +2,10 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+- Internal: Add a manual npm Trusted Publishing workflow with a dry-run default.
+
 ## 3.6.8
 
 - Removed all runtime dependencies. CLI parsing and JSON output are unchanged.
