@@ -14,7 +14,7 @@ exclude directories named `d0`, or stop at depth two.
 Each scenario is timed in a fresh process with one warm-up. Setup and cleanup
 are outside the timings. Entries/s divides the number of returned nodes, including
 the root, by the median time. P95 uses nearest rank. The four filesystem columns
-count Node fs calls for one traversal in a separate process, so the timed
+count Node fs calls (including `realpathSync.native`) for one traversal in a separate process, so the timed
 process loads the library with untouched fs methods. Peak RSS is the increase
 in the process high-water mark from immediately before warm-up through the
 timed runs.

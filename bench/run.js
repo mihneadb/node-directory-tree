@@ -67,12 +67,14 @@ function scenarioOptions(root, name) {
 
 function count(lib, root, name) {
   const calls = Object.fromEntries(methods.map(method => [method, 0]));
+  const counted = (method, original) => function (...args) {
+    calls[method]++;
+    return original.apply(this, args);
+  };
   for (const method of methods) {
     const original = fs[method];
-    fs[method] = Object.assign(function (...args) {
-      calls[method]++;
-      return original.apply(this, args);
-    }, original);
+    fs[method] = Object.assign(counted(method, original), original);
+    if (original.native) fs[method].native = counted(method, original.native);
   }
   const tree = require(lib);
   const options = scenarioOptions(root, name);
