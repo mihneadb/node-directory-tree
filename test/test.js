@@ -225,6 +225,237 @@ describe('directoryTree', () => {
     expect(anotherDir.size).to.be.greaterThan(0);
   })
 
+  describe('safeReadDirSync error handling', () => {
+    let tmpDir;
+
+    function withStubbedReaddirSync(targetPath, errorCode, fn) {
+      const originalReaddirSync = fs.readdirSync;
+      const resolvedTarget = path.resolve(targetPath);
+      fs.readdirSync = function (dirPath, ...args) {
+        if (path.resolve(dirPath) === resolvedTarget) {
+          const err = new Error(`Simulated ${errorCode}`);
+          err.code = errorCode;
+          throw err;
+        }
+        return originalReaddirSync.apply(this, [dirPath, ...args]);
+      };
+      try {
+        return fn();
+      } finally {
+        fs.readdirSync = originalReaddirSync;
+      }
+    }
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-test-'));
+    });
+
+    afterEach(() => {
+      if (tmpDir) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        tmpDir = null;
+      }
+    });
+
+    ['ENOENT', 'ENOTDIR', 'EBUSY'].forEach((code) => {
+      it(`should ignore directory when readdirSync fails with ${code}`, () => {
+        const racedDir = path.join(tmpDir, 'raced_dir');
+        const siblingFile = path.join(tmpDir, 'keep.txt');
+        fs.mkdirSync(racedDir);
+        fs.writeFileSync(siblingFile, 'hello');
+
+        withStubbedReaddirSync(racedDir, code, () => {
+          expect(dirtree(racedDir)).to.equal(null);
+
+          const tree = dirtree(tmpDir, { attributes: ['type'] });
+          expect(tree).to.be.an('object');
+          expect(tree.children.map(c => c.name)).to.deep.equal(['keep.txt']);
+        });
+      });
+    });
+
+    it('should rethrow unexpected errors from readdirSync (e.g. EMFILE)', () => {
+      const failingDir = path.join(tmpDir, 'failing_dir');
+      fs.mkdirSync(failingDir);
+
+      withStubbedReaddirSync(failingDir, 'EMFILE', () => {
+        let directErr;
+        try {
+          dirtree(failingDir);
+        } catch (err) {
+          directErr = err;
+        }
+        expect(directErr).to.be.an('error');
+        expect(directErr.code).to.equal('EMFILE');
+
+        let parentErr;
+        try {
+          dirtree(tmpDir);
+        } catch (err) {
+          parentErr = err;
+        }
+        expect(parentErr).to.be.an('error');
+        expect(parentErr.code).to.equal('EMFILE');
+      });
+    });
+  });
+
+  describe('normalizePath with backslashes in filenames (POSIX)', () => {
+    let tmpDir;
+
+    beforeEach(function () {
+      if (process.platform === 'win32') {
+        this.skip();
+      }
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-test-'));
+    });
+
+    afterEach(() => {
+      if (tmpDir) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        tmpDir = null;
+      }
+    });
+
+    it('should list a file and traverse a directory containing backslashes when normalizePath is true', () => {
+      const backslashFileName = 'file\\with\\backslash.txt';
+      const backslashDirName = 'dir\\with\\backslash';
+      const nestedFileName = 'nested.txt';
+
+      fs.writeFileSync(path.join(tmpDir, backslashFileName), 'content');
+      fs.mkdirSync(path.join(tmpDir, backslashDirName));
+      fs.writeFileSync(path.join(tmpDir, backslashDirName, nestedFileName), 'nested');
+
+      const fileCallbacks = [];
+      const dirCallbacks = [];
+      const tree = dirtree(
+        tmpDir,
+        { normalizePath: true, attributes: ['size', 'type', 'extension'] },
+        (item, filePath) => {
+          fileCallbacks.push({ itemPath: item.path, callbackPath: filePath });
+        },
+        (item, dirPath) => {
+          dirCallbacks.push({ itemPath: item.path, callbackPath: dirPath });
+        }
+      );
+
+      expect(tree).to.be.an('object');
+      const normalizedTmpDir = tmpDir.replace(/\\/g, '/');
+
+      const fileNode = tree.children.find(c => c.name === backslashFileName);
+      expect(fileNode).to.exist;
+      expect(fileNode.type).to.equal('file');
+      expect(fileNode.extension).to.equal('.txt');
+      expect(fileNode.path).to.equal(`${normalizedTmpDir}/file/with/backslash.txt`);
+
+      const dirNode = tree.children.find(c => c.name === backslashDirName);
+      expect(dirNode).to.exist;
+      expect(dirNode.type).to.equal('directory');
+      expect(dirNode.path).to.equal(`${normalizedTmpDir}/dir/with/backslash`);
+      expect(dirNode.children.map(c => c.name)).to.deep.equal([nestedFileName]);
+      expect(dirNode.children[0].path).to.equal(`${normalizedTmpDir}/dir/with/backslash/nested.txt`);
+
+      expect(fileCallbacks).to.have.lengthOf(2);
+      fileCallbacks.forEach(({ itemPath, callbackPath }) => {
+        expect(callbackPath).to.equal(itemPath);
+        expect(callbackPath).to.not.include('\\');
+      });
+
+      expect(dirCallbacks).to.have.lengthOf(2);
+      dirCallbacks.forEach(({ itemPath, callbackPath }) => {
+        expect(callbackPath).to.equal(itemPath);
+        expect(callbackPath).to.not.include('\\');
+      });
+    });
+
+    it('should match exclude against the normalized path when normalizePath is true', () => {
+      const keepFileName = 'keep\\file.txt';
+      const dropFileName = 'drop\\file.txt';
+      fs.writeFileSync(path.join(tmpDir, keepFileName), 'keep');
+      fs.writeFileSync(path.join(tmpDir, dropFileName), 'drop');
+
+      const tree = dirtree(tmpDir, {
+        normalizePath: true,
+        exclude: /drop\/file\.txt$/,
+      });
+
+      expect(tree).to.be.an('object');
+      expect(tree.children.map(c => c.name)).to.deep.equal([keepFileName]);
+    });
+  });
+
+  describe('normalizePath callback paths', () => {
+    it('should pass normalized reportedPath equal to item.path to file and directory callbacks', () => {
+      const rootPath = 'C:\\win_root';
+      const subDirPath = path.join(rootPath, 'sub');
+      const filePath = path.join(rootPath, 'file.txt');
+
+      const originalStatSync = fs.statSync;
+      const originalLstatSync = fs.lstatSync;
+      const originalReaddirSync = fs.readdirSync;
+
+      const fileStats = { isFile: () => true, isDirectory: () => false };
+      const dirStats = { isFile: () => false, isDirectory: () => true };
+      const nonSymlinkLstat = { isSymbolicLink: () => false };
+
+      const statCalls = [];
+      fs.statSync = function (p, ...args) {
+        if (p === rootPath || p === subDirPath) {
+          statCalls.push(p);
+          return dirStats;
+        }
+        if (p === filePath) {
+          statCalls.push(p);
+          return fileStats;
+        }
+        return originalStatSync.apply(this, [p, ...args]);
+      };
+      fs.lstatSync = function (p, ...args) {
+        if (p === rootPath || p === subDirPath || p === filePath) {
+          return nonSymlinkLstat;
+        }
+        return originalLstatSync.apply(this, [p, ...args]);
+      };
+      fs.readdirSync = function (p, ...args) {
+        if (p === rootPath) {
+          return ['file.txt', 'sub'];
+        }
+        if (p === subDirPath) {
+          return [];
+        }
+        return originalReaddirSync.apply(this, [p, ...args]);
+      };
+
+      const fileCallbacks = [];
+      const dirCallbacks = [];
+      try {
+        dirtree(
+          rootPath,
+          { normalizePath: true },
+          (item, cbPath) => {
+            fileCallbacks.push({ itemPath: item.path, callbackPath: cbPath });
+          },
+          (item, cbPath) => {
+            dirCallbacks.push({ itemPath: item.path, callbackPath: cbPath });
+          }
+        );
+      } finally {
+        fs.statSync = originalStatSync;
+        fs.lstatSync = originalLstatSync;
+        fs.readdirSync = originalReaddirSync;
+      }
+
+      expect(statCalls).to.deep.equal([rootPath, filePath, subDirPath]);
+      expect(fileCallbacks).to.deep.equal([
+        { itemPath: 'C:/win_root/file.txt', callbackPath: 'C:/win_root/file.txt' },
+      ]);
+      expect(dirCallbacks).to.deep.equal([
+        { itemPath: 'C:/win_root/sub', callbackPath: 'C:/win_root/sub' },
+        { itemPath: 'C:/win_root', callbackPath: 'C:/win_root' },
+      ]);
+    });
+  });
+
   describe('attributes allowlist', () => {
     let tmpDir;
 
