@@ -175,37 +175,13 @@ const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> = dirTree(
 );
 const customDirOnlyId: string | undefined = customDirOnlyTree.custom?.id;
 
-const readonlyExcludes = [/some_dir/, /another_dir/] as const;
-const readonlyAttrs = ['size', 'type', 'extension', 'mtime'] as const;
-const withReadonlyOptions: dirTree.DirectoryTree = dirTree('./test/test_data', {
-  exclude: readonlyExcludes,
-  attributes: readonlyAttrs,
-});
-const mutableOptions: dirTree.DirectoryTreeOptions = { exclude: [/a/], attributes: ['size'] };
-mutableOptions.attributes!.push('type');
-const withMutableOptions: dirTree.DirectoryTree = dirTree('./test/test_data', mutableOptions);
-// @ts-expect-error readonly non-RegExp array is rejected for exclude
-dirTree('./test/test_data', { exclude: ['some_dir'] as const });
-// @ts-expect-error readonly invalid attribute array is rejected
-dirTree('./test/test_data', { attributes: ['isFile'] as const });
-
-const withNullOptions: dirTree.DirectoryTree = dirTree('./test/test_data', null);
-// @ts-expect-error non-object non-null options value is rejected
-dirTree('./test/test_data', 'invalid');
-
 const statKey: dirTree.StatsDataKey = 'mtime';
 // @ts-expect-error Stats method name is not a StatsDataKey
 const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 
 void [
-  withReadonlyOptions,
-  withMutableOptions,
-  withNullOptions,
   statKey,
   invalidStatKey,
-];
-
-void [
   treePath,
   treeName,
   treeType,

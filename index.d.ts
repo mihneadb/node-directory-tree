@@ -6,7 +6,7 @@ declare function directoryTree<
   TCustomResult extends Record<string, any> = TCustomFile & TCustomDir
 >(
   path: string,
-  options?: directoryTree.DirectoryTreeInputOptions | null,
+  options?: directoryTree.DirectoryTreeOptions,
   onEachFile?: directoryTree.DirectoryTreeCallback<TCustomFile> | null,
   onEachDirectory?: directoryTree.DirectoryTreeCallback<TCustomDir> | null
 ): directoryTree.DirectoryTree<TCustomResult>;
@@ -41,13 +41,6 @@ declare namespace directoryTree {
     stayInRoot?: boolean;
     maxEntries?: number;
     depth?: number;
-  }
-
-  /** Options as accepted by the function: like DirectoryTreeOptions, but `exclude` and `attributes` may be readonly arrays. */
-  export interface DirectoryTreeInputOptions
-    extends Omit<DirectoryTreeOptions, "exclude" | "attributes"> {
-    exclude?: RegExp | readonly RegExp[];
-    attributes?: readonly (StatsDataKey | "type" | "extension")[];
   }
 
   export type DirectoryTreeCallback<TCustom extends Record<string, any> = Record<string, any>> = (

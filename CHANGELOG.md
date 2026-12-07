@@ -4,11 +4,9 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 
 ## Unreleased
 
-### Changed (Types)
+### Added
 
-- Accept readonly arrays for `exclude` and `attributes` through a new `DirectoryTreeInputOptions` type; `DirectoryTreeOptions` is unchanged.
-- Allow `null` for `options`.
-- Export `StatsDataKey`.
+- Types: export `StatsDataKey` (`directoryTree.StatsDataKey`).
 
 ## 3.8.1
 
