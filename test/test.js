@@ -762,27 +762,28 @@ describe('directoryTree', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    it('skips child lstatSync for regular entries and falls back on unknown dirent types', () => {
+    it('uses Dirents after probing each directory and stats unknown entries', () => {
       const origLstat = fs.lstatSync;
       const origReaddir = fs.readdirSync;
-      let lstatPaths = [];
+      const lstatPaths = [];
+      const firstChild = path.join(tmpDir, origReaddir(tmpDir)[0]);
+      const probes = [tmpDir, firstChild, path.join(tmpDir, 'sub', 'b.txt')];
 
       fs.lstatSync = function (p, ...args) {
         lstatPaths.push(p);
         return origLstat.call(this, p, ...args);
       };
 
-      let baseline;
       try {
-        baseline = dirtree(tmpDir, { attributes: ['type', 'extension'] });
-        expect(lstatPaths).to.deep.equal([tmpDir]);
+        const baseline = dirtree(tmpDir, { attributes: ['type', 'extension'] });
+        expect(lstatPaths).to.deep.equal(probes);
 
-        lstatPaths = [];
+        lstatPaths.length = 0;
         fs.readdirSync = function (p, opts) {
           const entries = origReaddir.call(this, p, opts);
           if (opts && opts.withFileTypes && p === tmpDir) {
             return entries.map((entry) => entry.name === 'unknown.txt'
-              ? { name: entry.name, isFile: () => false, isDirectory: () => false, isSymbolicLink: () => false }
+              ? { name: entry.name, isFile: () => false, isDirectory: () => false }
               : entry);
           }
           return entries;
@@ -790,50 +791,142 @@ describe('directoryTree', () => {
 
         const withUnknown = dirtree(tmpDir, { attributes: ['type', 'extension'] });
         expect(withUnknown).to.deep.equal(baseline);
-        expect(lstatPaths).to.deep.equal([tmpDir, path.join(tmpDir, 'unknown.txt')]);
+        expect(lstatPaths).to.have.members([...probes, path.join(tmpDir, 'unknown.txt')]);
       } finally {
         fs.lstatSync = origLstat;
         fs.readdirSync = origReaddir;
       }
     });
 
-    it('falls back to string readdirSync when withFileTypes is unavailable', () => {
-      const expected = dirtree(tmpDir, { attributes: ['type', 'extension'] });
-      const origDirent = fs.Dirent;
-      const origReaddir = fs.readdirSync;
-      const origLstat = fs.lstatSync;
+    it('uses string readdirSync only on runtimes without Dirent', () => {
+      const { Dirent, readdirSync } = fs;
       const libPath = require.resolve('../lib/directory-tree');
       const cached = require.cache[libPath];
-      let sawWithFileTypes = false;
-      let lstatCount = 0;
+      const options = { attributes: ['type', 'extension'] };
+      const modes = [];
+      fs.readdirSync = (entry, opts) => {
+        modes.push(Boolean(opts && opts.withFileTypes));
+        return readdirSync(entry, opts);
+      };
 
       try {
+        const expected = dirtree(tmpDir, options);
+        expect(modes).to.deep.equal([true, true]);
+
         fs.Dirent = undefined;
         delete require.cache[libPath];
-        const fallbackDirtree = require('../lib/directory-tree');
-
-        fs.readdirSync = function (p, opts) {
-          if (opts && opts.withFileTypes) sawWithFileTypes = true;
-          return origReaddir.call(this, p);
-        };
-        fs.lstatSync = function (...args) {
-          lstatCount++;
-          return origLstat.apply(this, args);
-        };
-
-        const withoutDirent = fallbackDirtree(tmpDir, { attributes: ['type', 'extension'] });
-        expect(sawWithFileTypes).to.equal(false);
-        expect(lstatCount).to.equal(5);
-        expect(withoutDirent).to.deep.equal(expected);
-
-        const stringReturn = dirtree(tmpDir, { attributes: ['type', 'extension'] });
-        expect(stringReturn).to.deep.equal(expected);
+        modes.length = 0;
+        expect(require(libPath)(tmpDir, options)).to.deep.equal(expected);
+        expect(modes).to.deep.equal([false, false]);
       } finally {
-        fs.Dirent = origDirent;
-        fs.readdirSync = origReaddir;
-        fs.lstatSync = origLstat;
+        Object.assign(fs, { Dirent, readdirSync });
         require.cache[libPath] = cached;
       }
+    });
+
+    it('stats joined children when the root traverses a symlink and ..', function () {
+      if (process.platform === 'win32') this.skip();
+      const other = path.join(tmpDir, 'other');
+      const target = path.join(other, 'zz-target');
+      const link = path.join(tmpDir, 'link');
+      fs.mkdirSync(other);
+      fs.mkdirSync(target);
+      fs.symlinkSync(target, link, 'dir');
+      fs.writeFileSync(path.join(other, 'sub'), 'file');
+      fs.writeFileSync(path.join(other, 'z-missing.txt'), 'file');
+      const input = link + path.sep + '..';
+
+      const tree = dirtree(input, { attributes: ['type'], followSymlinks: false });
+      expect(tree.children.map(child => [child.name, child.type])).to.deep.equal([
+        ['sub', 'directory'],
+      ]);
+      expect(tree.children[0].children.map(child => child.name)).to.deep.equal(['b.txt']);
+
+      const confined = dirtree(input, { attributes: ['type'], followSymlinks: false, stayInRoot: true });
+      expect(confined.children.find(child => child.name === 'sub').type).to.equal('file');
+      expect(confined.children.find(child => child.name === 'z-missing.txt').type).to.equal('file');
+    });
+
+    it('skips invalid UTF-8 filenames before applying maxEntries', function () {
+      if (process.platform === 'win32') this.skip();
+      const rawPath = Buffer.concat([Buffer.from(tmpDir + path.sep), Buffer.from([0xff])]);
+      fs.writeFileSync(rawPath, 'file');
+      try {
+        const tree = dirtree(tmpDir, { maxEntries: 4 });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['a.txt', 'sub', 'unknown.txt']);
+        expect(tree).to.not.have.property('truncated');
+      } finally {
+        fs.unlinkSync(rawPath);
+      }
+    });
+
+    it('skips children of a readable directory without search permission', function () {
+      if (process.platform === 'win32' || process.getuid() === 0) this.skip();
+      fs.chmodSync(tmpDir, 0o400);
+      try {
+        expect(fs.readdirSync(tmpDir)).to.include('a.txt');
+        expect(dirtree(tmpDir, { maxEntries: 1 }).children).to.deep.equal([]);
+      } finally {
+        fs.chmodSync(tmpDir, 0o700);
+      }
+    });
+
+    it('keeps surviving siblings when a typed directory read fails with ENOENT', () => {
+      const { readdirSync } = fs;
+      const missing = path.join(tmpDir, 'unknown.txt');
+      let failed = false;
+      fs.readdirSync = (entry, opts) => {
+        if (entry === tmpDir && opts && opts.withFileTypes && !failed) {
+          fs.unlinkSync(missing);
+          failed = true;
+          throw Object.assign(new Error('entry vanished'), { code: 'ENOENT' });
+        }
+        return readdirSync(entry, opts);
+      };
+      try {
+        const tree = dirtree(tmpDir);
+        expect(failed).to.equal(true);
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['a.txt', 'sub']);
+        const sub = tree.children.find(child => child.name === 'sub');
+        expect(sub.children.map(child => child.name)).to.deep.equal(['b.txt']);
+      } finally {
+        fs.readdirSync = readdirSync;
+      }
+    });
+
+    it('reads current attributes and normalizePath after a callback changes them', () => {
+      const dir = path.join(tmpDir, 'mutations');
+      fs.mkdirSync(dir);
+      for (const prefix of ['a', 'b']) {
+        const name = process.platform === 'win32' ? prefix + '.txt' : prefix + '\\file.txt';
+        fs.writeFileSync(path.join(dir, name), 'data');
+      }
+      const paths = fs.readdirSync(dir).map(name => path.join(dir, name));
+      const options = { attributes: ['extension'], normalizePath: false };
+      const seen = [];
+      const tree = dirtree(dir, options, (item, reportedPath, stats) => {
+        seen.push([reportedPath, stats.size]);
+        options.attributes = ['size', 'type'];
+        options.normalizePath = true;
+      });
+
+      expect(seen).to.deep.equal([[paths[0], 4], [paths[1].replace(/\\/g, '/'), 4]]);
+      expect(tree.children[0]).to.have.property('extension', '.txt');
+      expect(tree.children[0]).to.not.have.property('size');
+      expect(tree.children[1]).to.include({ size: 4, type: 'file' });
+      expect(tree.children[1]).to.not.have.property('extension');
+      expect(tree).to.have.property('type', 'directory');
+    });
+
+    it('reads current attributes when a custom filter changes them without callbacks', () => {
+      const options = { attributes: ['type'], extensions: /\.txt$/ };
+      options.extensions.test = () => {
+        options.attributes = ['size'];
+        return true;
+      };
+      const tree = dirtree(tmpDir, options);
+      expect(tree.children.filter(child => !child.children).map(child => child.size)).to.deep.equal([1, 1]);
+      expect(tree).to.have.property('size', 3);
     });
   });
 

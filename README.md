@@ -78,6 +78,8 @@ For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/s
 
 Returns `null` if the root path does not exist (or `lstat` fails on it), is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. If listing a directory fails with an error other than the ones named under Security notes (for example `EIO` from `readdir`), the error is thrown.
 
+A regular file deleted after its directory is read may still appear in the tree when the walk uses directory entry types.
+
 ## Options
 
 ```js
