@@ -584,7 +584,70 @@ describe('directoryTree lstat-first and symlink handling', () => {
           expect(redirectTree.size).to.equal(5);
           expect(redirectTree.children.map((c) => c.name).sort()).to.deep.equal(['file.txt', 'out']);
           expect(redirectTree.children.find((c) => c.name === 'out').children).to.deep.equal([]);
+
+          const rootRedirectBase = makeTempDir();
+          const rootPhysical = path.join(rootRedirectBase, 'physical');
+          const rootPhysicalWalk = path.join(rootPhysical, 'walk');
+          const rootPhysicalSub = path.join(rootPhysical, 'sub');
+          const rootDecoyWalk = path.join(rootRedirectBase, 'walk');
+          const rootOutsideDir = path.join(rootRedirectBase, 'outside');
+          const rootRedirect = path.join(rootRedirectBase, 'redirect');
+          const rootAlias = path.join(rootRedirectBase, 'alias');
+          fs.mkdirSync(rootPhysicalWalk, { recursive: true });
+          fs.mkdirSync(rootPhysicalSub);
+          fs.mkdirSync(rootDecoyWalk);
+          fs.mkdirSync(rootOutsideDir);
+          fs.writeFileSync(path.join(rootPhysicalWalk, 'file.txt'), 'hello');
+          makeSymlink(this, rootPhysicalSub, rootRedirect, 'dir');
+          makeSymlink(this, [rootRedirect, '..'].join(path.sep), rootAlias, 'dir');
+          makeSymlink(this, rootOutsideDir, path.join(rootPhysicalWalk, 'out'), 'dir');
+          makeSymlink(this, rootPhysicalWalk, path.join(rootOutsideDir, 'back'), 'dir');
+
+          const aliasWalkRoot = path.join(rootAlias, 'walk');
+          const rootRedirectTree = dirtree(aliasWalkRoot, { followSymlinks: true, attributes: ['size'], maxEntries: 2 });
+          expect(rootRedirectTree).to.not.have.property('truncated');
+          expect(rootRedirectTree.size).to.equal(5);
+          expect(rootRedirectTree.children.map((c) => c.name).sort()).to.deep.equal(['file.txt', 'out']);
+          expect(rootRedirectTree.children.find((c) => c.name === 'out').children).to.deep.equal([]);
         }
+      } finally {
+        fs.statSync = origStatSync;
+        fs.lstatSync = origLstatSync;
+      }
+    });
+
+    it('falls back to native realpath when inode numbers exceed Number.MAX_SAFE_INTEGER', function () {
+      const base = makeTempDir();
+      const rootDir = path.join(base, 'root');
+      const siblingDir = path.join(base, 'sibling');
+      fs.mkdirSync(rootDir);
+      fs.mkdirSync(siblingDir);
+      fs.writeFileSync(path.join(siblingDir, 'leaf.txt'), 'leaf');
+      makeSymlink(this, siblingDir, path.join(rootDir, 'alias'), 'dir');
+
+      const rootIno = Number(9007199254740992n);
+      const siblingIno = Number(9007199254740993n);
+      const origStatSync = fs.statSync;
+      const origLstatSync = fs.lstatSync;
+      fs.statSync = function (p, ...rest) {
+        const st = origStatSync.call(this, p, ...rest);
+        if (p === rootDir) return cloneStats(st, { dev: 1, ino: rootIno });
+        if (p.endsWith('alias')) return cloneStats(st, { dev: 1, ino: siblingIno });
+        return st;
+      };
+      fs.lstatSync = function (p, ...rest) {
+        const st = origLstatSync.call(this, p, ...rest);
+        if (p === rootDir) return cloneStats(st, { dev: 1, ino: rootIno });
+        if (p.endsWith('alias')) return cloneStats(st, { dev: 1, ino: siblingIno });
+        return st;
+      };
+
+      try {
+        const tree = dirtree(rootDir, { followSymlinks: true });
+        const alias = tree.children.find((c) => c.name === 'alias');
+        expect(alias).to.exist;
+        expect(alias.isSymbolicLink).to.equal(true);
+        expect(alias.children.map((c) => c.name)).to.deep.equal(['leaf.txt']);
       } finally {
         fs.statSync = origStatSync;
         fs.lstatSync = origLstatSync;
