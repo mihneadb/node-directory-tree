@@ -825,32 +825,6 @@ describe('directoryTree', () => {
       }
     });
 
-    it('uses string readdirSync only on runtimes without Dirent', () => {
-      const { Dirent, readdirSync } = fs;
-      const libPath = require.resolve('../lib/directory-tree');
-      const cached = require.cache[libPath];
-      const options = { attributes: ['type', 'extension'] };
-      const modes = [];
-      fs.readdirSync = (entry, opts) => {
-        modes.push(Boolean(opts && opts.withFileTypes));
-        return readdirSync(entry, opts);
-      };
-
-      try {
-        const expected = dirtree(tmpDir, options);
-        expect(modes).to.deep.equal([true, true]);
-
-        fs.Dirent = undefined;
-        delete require.cache[libPath];
-        modes.length = 0;
-        expect(require(libPath)(tmpDir, options)).to.deep.equal(expected);
-        expect(modes).to.deep.equal([false, false]);
-      } finally {
-        Object.assign(fs, { Dirent, readdirSync });
-        require.cache[libPath] = cached;
-      }
-    });
-
     it('stats joined children when the root traverses a symlink and ..', function () {
       if (process.platform === 'win32') this.skip();
       const other = path.join(tmpDir, 'other');

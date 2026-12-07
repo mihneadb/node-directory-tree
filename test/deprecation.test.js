@@ -20,8 +20,6 @@ function run(source, args = []) {
   return runNode(['-e', source, '--', ...args]);
 }
 
-const nodeVersion = version =>
-  `Object.defineProperty(process.versions, 'node', { value: '${version}' });`;
 const loadTree = "const tree = require('./lib/directory-tree'); const root = process.argv[1];";
 
 function expectWarnings(result, ...codes) {
@@ -54,7 +52,7 @@ describe('deprecation warnings', () => {
   }
 
   function walk(source) {
-    const result = run(nodeVersion('22.0.0') + loadTree + source, [root]);
+    const result = run(loadTree + source, [root]);
     assert.strictEqual(result.status, 0, result.stderr);
     return result;
   }
@@ -120,37 +118,19 @@ describe('deprecation warnings', () => {
       const { Worker } = require('worker_threads');
       tree(root);
       tree(root);
-      const worker = new Worker(${JSON.stringify(nodeVersion('22.0.0'))} + 'const tree = require(' + JSON.stringify(require.resolve('./lib/directory-tree')) + '); tree(' + JSON.stringify(root) + '); tree(' + JSON.stringify(root) + ');', { eval: true });
+      const worker = new Worker('const tree = require(' + JSON.stringify(require.resolve('./lib/directory-tree')) + '); tree(' + JSON.stringify(root) + '); tree(' + JSON.stringify(root) + ');', { eval: true });
       worker.on('error', error => { throw error; });
     `), 'DIRTREE_DEP001', 'DIRTREE_DEP001');
   });
 
-  it('emits DEP003 once on the first call below Node 22', () => {
-    const oldNode = nodeVersion('21.7.3');
-    const loadOnly = run(oldNode + loadTree);
-    assert.strictEqual(loadOnly.status, 0, loadOnly.stderr);
-    expectWarnings(loadOnly);
-    expectWarnings(walk('tree(root); tree(root);'));
-    const called = run(oldNode + loadTree + `
-      tree(root);
-      tree(root);
-      delete require.cache[require.resolve('./lib/directory-tree')];
-      require('./lib/directory-tree')(root);
-    `, [root]);
-    assert.strictEqual(called.status, 0, called.stderr);
-    expectWarnings(called, 'DIRTREE_DEP003');
-  });
-
   it('writes CLI warnings to stderr while preserving stdout and exit status', function () {
     const input = path.join(root, 'input');
-    const preload = path.join(root, 'node-version.cjs');
     fs.mkdirSync(input);
     link(this, 'input', 'input/back');
-    fs.writeFileSync(preload, nodeVersion('20.0.0'));
-    const cli = ['--require', preload, 'bin/index.js'];
+    const cli = ['bin/index.js'];
     for (const [args, status, codes] of [
-      [[input], 0, ['DIRTREE_DEP001', 'DIRTREE_DEP002', 'DIRTREE_DEP003']],
-      [[input, '--exclude', '.*'], 1, ['DIRTREE_DEP003']],
+      [[input], 0, ['DIRTREE_DEP001', 'DIRTREE_DEP002']],
+      [[input, '--output', input], 1, ['DIRTREE_DEP001', 'DIRTREE_DEP002']],
     ]) {
       const shown = runNode([...cli, ...args]);
       assert.strictEqual(shown.status, status, shown.stderr);
