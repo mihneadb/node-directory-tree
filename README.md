@@ -246,7 +246,7 @@ const tree: dirTree.DirectoryTree<CustomFields> = dirTree(
 if (tree) console.log(tree.name, tree.custom?.id);
 ```
 
-`options` and callbacks may be `null` (for example `dirTree(path, null, null, onEachDirectory)`), `exclude` and `attributes` accept `readonly` arrays, `dirTree.StatsDataKey` is exported for `fs.Stats` attribute names, and `DirectoryTree` includes optional `fs.Stats` data properties such as `mtime` when requested via `attributes`. In 4.0.0, single-callback `custom` inference is tighter (no longer widened with `any`); see [MIGRATION.md](./MIGRATION.md) for upgrade notes.
+Callbacks may be `null` (for example `dirTree(path, {}, null, onEachDirectory)`), and `DirectoryTree` includes optional `fs.Stats` data properties such as `mtime` when requested via `attributes`. In 4.0.0, `options` also accepts `null` (for example `dirTree(path, null, null, onEachDirectory)`), `exclude` and `attributes` accept `readonly` arrays, `dirTree.StatsDataKey` is exported for `fs.Stats` attribute names, and single-callback `custom` inference is tighter (no longer widened with `any`); see [MIGRATION.md](./MIGRATION.md) for upgrade notes.
 
 ## Security notes
 
