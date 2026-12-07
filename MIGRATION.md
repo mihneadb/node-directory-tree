@@ -1,6 +1,6 @@
 # Upgrading to 4.0.0
 
-3.x warns once per process (once per worker thread when used in workers) for each change below that affects you. `--no-deprecation` hides the warnings.
+3.x warns once per process (once per worker thread when used in workers) for the Node.js, `followSymlinks`, and ancestor-link changes below (`DIRTREE_DEP001`–`DIRTREE_DEP003`); the TypeScript and `exports` items do not emit warnings. `--no-deprecation` hides them, and under `--throw-deprecation` 3.x skips them rather than throwing.
 
 - **Node.js (DIRTREE_DEP003).** Upgrade to Node.js 22 or later while using 3.x.
 - **Following symlinks (DIRTREE_DEP001).** `followSymlinks` will default to `false`. Pass `{ followSymlinks: true }` in 3.x to keep following links and silence this warning. Pass `{ followSymlinks: false }` to adopt the new default now.
