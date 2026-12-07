@@ -2,6 +2,15 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+### Fixed
+
+- CLI: take inline `--flag=value` values whole instead of truncating at newlines.
+- CLI: reject trailing junk in long-option tokens (such as `--pretty foo` and `--help trailing`).
+- CLI: take dash-prefixed values for pending options (such as `-e -foo` and `-p -foo`) without short-flag cluster splitting.
+- CLI: trim whitespace around comma-separated `--attributes` items.
+
 ## 3.7.1
 
 ### Internal
