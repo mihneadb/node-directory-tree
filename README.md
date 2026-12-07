@@ -214,7 +214,7 @@ Options
   -h, --help             Print this usage guide.
 ```
 
-Exit codes: `0` on success (including `--help`), `1` on error (writes a single `Error: ...` line to stderr).
+Exit codes: `0` on success (including `--help`), `1` on error (writes a single `Error: ...` line to stderr). Deprecation warnings can also add lines to stderr.
 
 ## TypeScript
 
