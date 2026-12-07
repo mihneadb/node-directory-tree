@@ -226,9 +226,13 @@ describe('directoryTree lstat-first and symlink handling', () => {
         return cloneStats(origLstatSync.apply(this, args), { ino: 0 });
       };
       fs.realpathSync = Object.assign(function (...args) {
-        realpathCalls++;
         return origRealpathSync.apply(this, args);
-      }, { native: origRealpathSync.native });
+      }, {
+        native(...args) {
+          realpathCalls++;
+          return origRealpathSync.native.apply(this, args);
+        },
+      });
       fs.readdirSync = function (...args) {
         readdirCalls++;
         if (readdirCalls > 50) {
@@ -557,6 +561,30 @@ describe('directoryTree lstat-first and symlink handling', () => {
         expect(zeroIno).to.not.have.property('truncated');
         expect(zeroIno.size).to.equal(5);
         expect(zeroIno.children.find((c) => c.name === 'out').children).to.deep.equal([]);
+
+        if (process.platform !== 'win32') {
+          const redirectBase = makeTempDir();
+          const physical = path.join(redirectBase, 'physical');
+          const physicalWalk = path.join(physical, 'walk');
+          const physicalSub = path.join(physical, 'sub');
+          const decoyWalk = path.join(redirectBase, 'walk');
+          const outsideDir = path.join(redirectBase, 'outside');
+          const redirect = path.join(redirectBase, 'redirect');
+          fs.mkdirSync(physicalWalk, { recursive: true });
+          fs.mkdirSync(physicalSub);
+          fs.mkdirSync(decoyWalk);
+          fs.mkdirSync(outsideDir);
+          fs.writeFileSync(path.join(physicalWalk, 'file.txt'), 'hello');
+          makeSymlink(this, physicalSub, redirect, 'dir');
+          makeSymlink(this, outsideDir, path.join(physicalWalk, 'out'), 'dir');
+          makeSymlink(this, [redirect, '..', 'walk'].join(path.sep), path.join(outsideDir, 'back'), 'dir');
+
+          const redirectTree = dirtree(physicalWalk, { followSymlinks: true, attributes: ['size'], maxEntries: 2 });
+          expect(redirectTree).to.not.have.property('truncated');
+          expect(redirectTree.size).to.equal(5);
+          expect(redirectTree.children.map((c) => c.name).sort()).to.deep.equal(['file.txt', 'out']);
+          expect(redirectTree.children.find((c) => c.name === 'out').children).to.deep.equal([]);
+        }
       } finally {
         fs.statSync = origStatSync;
         fs.lstatSync = origLstatSync;
@@ -628,6 +656,29 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(rootSelf).to.be.an('object');
       expect(rootSelf.isSymbolicLink).to.equal(true);
       expect(rootSelf.children.map((c) => c.name).sort()).to.deep.equal(['root.txt', 'sibling', 'sub']);
+
+      const nestedBase = makeTempDir();
+      const nestedSub = path.join(nestedBase, 'sub');
+      const nestedChild = path.join(nestedSub, 'child');
+      fs.mkdirSync(nestedChild, { recursive: true });
+      fs.writeFileSync(path.join(nestedSub, 'file.txt'), 'sub');
+      fs.writeFileSync(path.join(nestedChild, 'leaf.txt'), 'leaf');
+      makeSymlink(this, '..', path.join(nestedChild, 'back'), 'dir');
+
+      for (const stayInRoot of [false, true]) {
+        const nestedTree = dirtree(nestedBase, {
+          followSymlinks: true,
+          stayInRoot,
+          attributes: ['size', 'type'],
+          maxEntries: 4,
+        });
+        expect(nestedTree).to.not.have.property('truncated');
+        expect(nestedTree.size).to.equal(7);
+        const childNode = nestedTree.children
+          .find((c) => c.name === 'sub').children
+          .find((c) => c.name === 'child');
+        expect(childNode.children.map((c) => c.name)).to.deep.equal(['leaf.txt']);
+      }
     });
 
     it('keeps ancestor checks lazy without extra stat/realpath calls on non-symlink entries or file symlinks', function () {
