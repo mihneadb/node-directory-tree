@@ -2,6 +2,13 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+### Added
+
+- `stayInRoot` skips followed symlinks whose targets are outside the root.
+- `maxEntries` caps the entries below the root and marks a partial tree with `truncated: true`.
+
 ## 3.7.2
 
 ### Fixed
