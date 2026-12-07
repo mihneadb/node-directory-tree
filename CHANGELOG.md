@@ -6,8 +6,7 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 
 ### Changed (Types)
 
-- Stop leaking `any` into `DirectoryTree.custom` when only one callback is passed.
-- Accept readonly arrays for `options.exclude` and `options.attributes`.
+- Accept readonly arrays for `exclude` and `attributes` through a new `DirectoryTreeInputOptions` type; `DirectoryTreeOptions` is unchanged.
 - Allow `null` for `options`.
 - Export `StatsDataKey`.
 

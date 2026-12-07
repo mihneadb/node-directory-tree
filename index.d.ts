@@ -1,28 +1,12 @@
 import { Stats } from "fs";
 
 declare function directoryTree<
-  TCustomFile extends Record<string, any> = Record<string, any>
->(
-  path: string,
-  options: directoryTree.DirectoryTreeOptions | null | undefined,
-  onEachFile: directoryTree.DirectoryTreeCallback<TCustomFile> | null | undefined,
-  onEachDirectory?: null
-): directoryTree.DirectoryTree<TCustomFile>;
-declare function directoryTree<
-  TCustomDir extends Record<string, any> = Record<string, any>
->(
-  path: string,
-  options: directoryTree.DirectoryTreeOptions | null | undefined,
-  onEachFile: null | undefined,
-  onEachDirectory: directoryTree.DirectoryTreeCallback<TCustomDir> | null | undefined
-): directoryTree.DirectoryTree<TCustomDir>;
-declare function directoryTree<
   TCustomFile extends Record<string, any> = Record<string, any>,
   TCustomDir extends Record<string, any> = Record<string, any>,
   TCustomResult extends Record<string, any> = TCustomFile & TCustomDir
 >(
   path: string,
-  options?: directoryTree.DirectoryTreeOptions | null,
+  options?: directoryTree.DirectoryTreeInputOptions | null,
   onEachFile?: directoryTree.DirectoryTreeCallback<TCustomFile> | null,
   onEachDirectory?: directoryTree.DirectoryTreeCallback<TCustomDir> | null
 ): directoryTree.DirectoryTree<TCustomResult>;
@@ -49,14 +33,21 @@ declare namespace directoryTree {
 
   export interface DirectoryTreeOptions {
     normalizePath?: boolean;
-    exclude?: RegExp | readonly RegExp[];
-    attributes?: readonly (StatsDataKey | "type" | "extension")[];
+    exclude?: RegExp | RegExp[];
+    attributes?: (StatsDataKey | "type" | "extension")[];
     extensions?: RegExp;
     /** Defaults to true in 3.x and false in 4.0.0. */
     followSymlinks?: boolean;
     stayInRoot?: boolean;
     maxEntries?: number;
     depth?: number;
+  }
+
+  /** Options as accepted by the function: like DirectoryTreeOptions, but `exclude` and `attributes` may be readonly arrays. */
+  export interface DirectoryTreeInputOptions
+    extends Omit<DirectoryTreeOptions, "exclude" | "attributes"> {
+    exclude?: RegExp | readonly RegExp[];
+    attributes?: readonly (StatsDataKey | "type" | "extension")[];
   }
 
   export type DirectoryTreeCallback<TCustom extends Record<string, any> = Record<string, any>> = (

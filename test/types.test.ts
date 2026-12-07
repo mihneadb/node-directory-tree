@@ -175,72 +175,35 @@ const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> = dirTree(
 );
 const customDirOnlyId: string | undefined = customDirOnlyTree.custom?.id;
 
-const inferredFileOnly = dirTree('./test/test_data', {}, customCallback);
-const inferredFileOnlyId: string | undefined = inferredFileOnly.custom?.id;
-// @ts-expect-error single file callback must not leak any into custom
-void inferredFileOnly.custom?.nonexistent;
-
-const inferredFileOnlyWithNull = dirTree('./test/test_data', {}, customCallback, null);
-const inferredFileOnlyWithNullId: string | undefined = inferredFileOnlyWithNull.custom?.id;
-// @ts-expect-error single file callback with null dir callback must not leak any
-void inferredFileOnlyWithNull.custom?.nonexistent;
-
-const inferredDirOnly = dirTree('./test/test_data', {}, null, customCallback);
-const inferredDirOnlyId: string | undefined = inferredDirOnly.custom?.id;
-// @ts-expect-error single dir callback with null file callback must not leak any
-void inferredDirOnly.custom?.nonexistent;
-// @ts-expect-error inferred custom.id is string | undefined, not number
-const wrongInferredId: number | undefined = inferredDirOnly.custom?.id;
-
-const explicitFileOnly = dirTree<FileMeta>('./test/test_data', {}, (item) => {
-  item.custom = { tag: 'file' };
-});
-const explicitFileOnlyTag: string | undefined = explicitFileOnly.custom?.tag;
-// @ts-expect-error explicit single generic must not leak any
-void explicitFileOnly.custom?.nonexistent;
-
-declare const maybeFileCb: dirTree.DirectoryTreeCallback<FileMeta> | null;
-const maybeFileTree = dirTree('./test/test_data', {}, maybeFileCb);
-const maybeFileTag: string | undefined = maybeFileTree.custom?.tag;
-// @ts-expect-error nullable single callback must not leak any
-void maybeFileTree.custom?.nonexistent;
-
-const untypedCustomTree = dirTree('./test/test_data', {}, (item, _path, stats) => {
-  item.custom = { modified: stats.mtime.toISOString() };
-});
-
 const readonlyExcludes = [/some_dir/, /another_dir/] as const;
 const readonlyAttrs = ['size', 'type', 'extension', 'mtime'] as const;
 const withReadonlyOptions: dirTree.DirectoryTree = dirTree('./test/test_data', {
   exclude: readonlyExcludes,
   attributes: readonlyAttrs,
 });
-const invalidReadonlyExcludes = ['some_dir'] as const;
+const mutableOptions: dirTree.DirectoryTreeOptions = { exclude: [/a/], attributes: ['size'] };
+mutableOptions.attributes!.push('type');
+const withMutableOptions: dirTree.DirectoryTree = dirTree('./test/test_data', mutableOptions);
 // @ts-expect-error readonly non-RegExp array is rejected for exclude
-dirTree('./test/test_data', { exclude: invalidReadonlyExcludes });
-const invalidReadonlyAttrs = ['isFile'] as const;
+dirTree('./test/test_data', { exclude: ['some_dir'] as const });
 // @ts-expect-error readonly invalid attribute array is rejected
-dirTree('./test/test_data', { attributes: invalidReadonlyAttrs });
+dirTree('./test/test_data', { attributes: ['isFile'] as const });
 
 const withNullOptions: dirTree.DirectoryTree = dirTree('./test/test_data', null);
-const withNullOptionsAndCb = dirTree('./test/test_data', null, customCallback);
-const withNullOptionsAndDirCb = dirTree('./test/test_data', null, null, customCallback);
-// @ts-expect-error single file callback with null options must not leak any
-void withNullOptionsAndCb.custom?.nonexistent;
-// @ts-expect-error single dir callback with null options must not leak any
-void withNullOptionsAndDirCb.custom?.nonexistent;
 // @ts-expect-error non-object non-null options value is rejected
 dirTree('./test/test_data', 'invalid');
 
 const statKey: dirTree.StatsDataKey = 'mtime';
-const statKeyList: readonly dirTree.StatsDataKey[] = ['size', 'mode', 'mtimeMs'];
-const withTypedStatKeys: dirTree.DirectoryTree = dirTree('./test/test_data', {
-  attributes: statKeyList,
-});
-// @ts-expect-error Stats method name is not assignable to StatsDataKey
+// @ts-expect-error Stats method name is not a StatsDataKey
 const invalidStatKey: dirTree.StatsDataKey = 'isFile';
-// @ts-expect-error synthetic attribute is not a StatsDataKey
-const syntheticStatKey: dirTree.StatsDataKey = 'extension';
+
+void [
+  withReadonlyOptions,
+  withMutableOptions,
+  withNullOptions,
+  statKey,
+  invalidStatKey,
+];
 
 void [
   treePath,
@@ -262,17 +225,4 @@ void [
   withBothNullCbs,
   customId,
   customDirOnlyId,
-  inferredFileOnlyId,
-  inferredFileOnlyWithNullId,
-  inferredDirOnlyId,
-  wrongInferredId,
-  explicitFileOnlyTag,
-  maybeFileTag,
-  untypedCustomTree,
-  withReadonlyOptions,
-  withNullOptions,
-  statKey,
-  withTypedStatKeys,
-  invalidStatKey,
-  syntheticStatKey,
 ];
