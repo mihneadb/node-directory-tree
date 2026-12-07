@@ -188,7 +188,7 @@ describe('traversal options', () => {
       }
     });
 
-    it('uses native realpath for the root and followed links when available', () => {
+    it('uses native realpath for the root and followed links', () => {
       const realpathSync = fs.realpathSync;
       const lookups = [];
       fs.realpathSync = () => { throw new Error('expected native realpath'); };
@@ -241,17 +241,37 @@ describe('traversal options', () => {
       }
     });
 
-    it('falls back to JS realpath and skips a link it cannot resolve', () => {
-      const realpathSync = fs.realpathSync;
-      const realRoot = realpathSync(root);
-      fs.realpathSync = function (entry, ...args) {
+    it('skips a link it cannot resolve', () => {
+      const realpathNative = fs.realpathSync.native;
+      const realRoot = realpathNative(root);
+      fs.realpathSync.native = function (entry, ...args) {
         if (entry === path.join(realRoot, 'inside.txt')) throw new Error('realpath failed');
-        return realpathSync.call(this, entry, ...args);
+        return realpathNative.call(this, entry, ...args);
       };
 
       try {
         const tree = dirTree(root, { stayInRoot: true });
         expect(tree.children.map(child => child.name).sort()).to.deep.equal(['..inside', 'inside-link']);
+      } finally {
+        fs.realpathSync.native = realpathNative;
+      }
+    });
+
+    it('keeps using the initial native realpath resolver if a callback wraps fs.realpathSync', () => {
+      const realpathSync = fs.realpathSync;
+      let wrapped = false;
+
+      try {
+        const tree = dirTree(root, { stayInRoot: true }, () => {
+          if (!wrapped) {
+            wrapped = true;
+            fs.realpathSync = (...args) => realpathSync(...args);
+          }
+        });
+        expect(wrapped).to.equal(true);
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal([
+          '..inside', 'inside-link', 'inside.txt',
+        ]);
       } finally {
         fs.realpathSync = realpathSync;
       }
