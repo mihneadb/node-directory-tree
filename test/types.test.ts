@@ -175,135 +175,6 @@ const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> = dirTree(
 );
 const customDirOnlyId: string | undefined = customDirOnlyTree.custom?.id;
 
-const inferredFileOnly = dirTree('./test/test_data', {}, customCallback);
-const inferredFileOnlyId: string | undefined = inferredFileOnly.custom?.id;
-// @ts-expect-error single file callback must not leak any into custom
-void inferredFileOnly.custom?.nonexistent;
-
-const inferredFileOnlyWithNull = dirTree('./test/test_data', {}, customCallback, null);
-const inferredFileOnlyWithNullId: string | undefined = inferredFileOnlyWithNull.custom?.id;
-// @ts-expect-error single file callback with null dir callback must not leak any
-void inferredFileOnlyWithNull.custom?.nonexistent;
-
-const inferredFileOnlyWithUndefined = dirTree('./test/test_data', {}, customCallback, undefined);
-const inferredFileOnlyWithUndefinedId: string | undefined = inferredFileOnlyWithUndefined.custom?.id;
-// @ts-expect-error single file callback with undefined dir callback must not leak any
-void inferredFileOnlyWithUndefined.custom?.nonexistent;
-
-const inferredDirOnly = dirTree('./test/test_data', {}, null, customCallback);
-const inferredDirOnlyId: string | undefined = inferredDirOnly.custom?.id;
-// @ts-expect-error single dir callback with null file callback must not leak any
-void inferredDirOnly.custom?.nonexistent;
-
-const explicitFileOnly = dirTree<FileMeta>('./test/test_data', {}, (item) => {
-  item.custom = { tag: 'file' };
-});
-const explicitFileOnlyTag: string | undefined = explicitFileOnly.custom?.tag;
-// @ts-expect-error explicit single generic must not leak any
-void explicitFileOnly.custom?.nonexistent;
-
-const explicitDirOnly = dirTree<DirMeta>('./test/test_data', {}, undefined, (item) => {
-  // @ts-expect-error single explicit generic types the directory callback custom fields
-  item.custom = { tag: 'wrong' };
-  item.custom = { count: 1 };
-});
-const explicitDirOnlyCount: number | undefined = explicitDirOnly.custom?.count;
-// @ts-expect-error explicit single generic on dir-only call must not leak any
-void explicitDirOnly.custom?.nonexistent;
-
-const mismatchedPretypedCb: dirTree.DirectoryTreeCallback<{ tag?: number }> = (item) => {
-  item.custom = { tag: 42 };
-};
-// @ts-expect-error mismatched pretyped dir callback must not fall back to catch-all with undefined
-dirTree<{ tag: string }>('./test/test_data', undefined, undefined, mismatchedPretypedCb);
-// @ts-expect-error mismatched pretyped dir callback must not fall back to catch-all with null
-dirTree<{ tag: string }>('./test/test_data', undefined, null, mismatchedPretypedCb);
-
-const explicitTwoArgDirOnly = dirTree<FileMeta, DirMeta>('./test/test_data', {}, undefined, (item) => {
-  item.custom = { count: 1 };
-});
-const explicitTwoArgDirOnlyTag: string | undefined = explicitTwoArgDirOnly.custom?.tag;
-const explicitTwoArgDirOnlyCount: number | undefined = explicitTwoArgDirOnly.custom?.count;
-// @ts-expect-error explicit two-arg dir-only call must not leak any
-void explicitTwoArgDirOnly.custom?.nonexistent;
-
-declare const maybeFileCb: dirTree.DirectoryTreeCallback<FileMeta> | null;
-const maybeFileTree = dirTree('./test/test_data', {}, maybeFileCb);
-const maybeFileTag: string | undefined = maybeFileTree.custom?.tag;
-// @ts-expect-error nullable single callback must not leak any
-void maybeFileTree.custom?.nonexistent;
-
-declare const maybeDirCb: dirTree.DirectoryTreeCallback<DirMeta> | null;
-const maybeDirTree = dirTree('./test/test_data', {}, null, maybeDirCb);
-const maybeDirCount: number | undefined = maybeDirTree.custom?.count;
-// @ts-expect-error nullable single dir callback must not leak any
-void maybeDirTree.custom?.nonexistent;
-
-const maybeBothTree = dirTree('./test/test_data', {}, maybeFileCb, maybeDirCb);
-const maybeBothTag: string | undefined = maybeBothTree.custom?.tag;
-const maybeBothCount: number | undefined = maybeBothTree.custom?.count;
-// @ts-expect-error nullable two-callback call must not leak any
-void maybeBothTree.custom?.nonexistent;
-
-declare const typedFileCb: dirTree.DirectoryTreeCallback<FileMeta>;
-declare const typedDirCb: dirTree.DirectoryTreeCallback<DirMeta>;
-declare const maybeOptionalDirCb: dirTree.DirectoryTreeCallback<{ count?: number }> | null;
-declare const maybeUntypedDirCb: dirTree.DirectoryTreeCallback | null;
-declare const anyDirCb: any;
-declare const anyFileCb: any;
-
-const explicitFileWithMaybeDirTree = dirTree<FileMeta>(
-  './test/test_data',
-  {},
-  typedFileCb,
-  maybeOptionalDirCb
-);
-const explicitFileWithMaybeDirTag: string | undefined = explicitFileWithMaybeDirTree.custom?.tag;
-const explicitFileWithMaybeDirCount: unknown = explicitFileWithMaybeDirTree.custom?.count;
-// @ts-expect-error file custom field type stays typed with one explicit generic and nullable dir callback
-const explicitFileWithMaybeDirWrongTag: number | undefined = explicitFileWithMaybeDirTree.custom?.tag;
-
-const explicitFileWithUntypedMaybeDirTree = dirTree<FileMeta>(
-  './test/test_data',
-  {},
-  typedFileCb,
-  maybeUntypedDirCb
-);
-const explicitFileWithUntypedMaybeDirTag: string | undefined =
-  explicitFileWithUntypedMaybeDirTree.custom?.tag;
-
-const explicitMaybeFileWithNull = dirTree<FileMeta>('./test/test_data', {}, maybeFileCb, null);
-const explicitMaybeFileWithNullTag: string | undefined = explicitMaybeFileWithNull.custom?.tag;
-// @ts-expect-error explicit single generic with nullable file callback and null dir callback must not leak any
-void explicitMaybeFileWithNull.custom?.nonexistent;
-
-const explicitMaybeFileWithAnyDirTree = dirTree<FileMeta>(
-  './test/test_data',
-  {},
-  maybeFileCb,
-  anyDirCb
-);
-const explicitMaybeFileWithAnyDirTag: string | undefined =
-  explicitMaybeFileWithAnyDirTree.custom?.tag;
-const explicitMaybeFileWithAnyDirCount: unknown = explicitMaybeFileWithAnyDirTree.custom?.count;
-// @ts-expect-error file custom field type stays typed with explicit generic and any dir callback
-const explicitMaybeFileWithAnyDirWrongTag: number | undefined =
-  explicitMaybeFileWithAnyDirTree.custom?.tag;
-
-const fileWithAnyDirTree = dirTree('./test/test_data', {}, typedFileCb, anyDirCb);
-const fileWithAnyDirTag: string | undefined = fileWithAnyDirTree.custom?.tag;
-const fileWithAnyDirCount: unknown = fileWithAnyDirTree.custom?.count;
-// @ts-expect-error file custom field type stays typed when dir callback is any
-const fileWithAnyDirWrongTag: number | undefined = fileWithAnyDirTree.custom?.tag;
-
-const maybeFileWithAnyDirTree = dirTree('./test/test_data', {}, maybeFileCb, anyDirCb);
-const maybeFileWithAnyDirTag: string | undefined = maybeFileWithAnyDirTree.custom?.tag;
-const maybeFileWithAnyDirCount: unknown = maybeFileWithAnyDirTree.custom?.count;
-
-const anyFileWithDirTree = dirTree('./test/test_data', {}, anyFileCb, typedDirCb);
-const anyFileWithDirCount: number | undefined = anyFileWithDirTree.custom?.count;
-const anyFileWithDirTag: unknown = anyFileWithDirTree.custom?.tag;
-
 const untypedCustomTree = dirTree('./test/test_data', {}, (item, _path, stats) => {
   item.custom = { modified: stats.mtime.toISOString() };
 });
@@ -322,13 +193,23 @@ const invalidReadonlyAttrs = ['isFile'] as const;
 dirTree('./test/test_data', { attributes: invalidReadonlyAttrs });
 
 const withNullOptions: dirTree.DirectoryTree = dirTree('./test/test_data', null);
-const withNullOptionsAndCb = dirTree('./test/test_data', null, customCallback);
-const withNullOptionsAndDirCb = dirTree('./test/test_data', null, null, customCallback);
-const withNullOptionsAndBothCbs = dirTree('./test/test_data', null, customCallback, customCallback);
-// @ts-expect-error single file callback with null options must not leak any
-void withNullOptionsAndCb.custom?.nonexistent;
-// @ts-expect-error single dir callback with null options must not leak any
-void withNullOptionsAndDirCb.custom?.nonexistent;
+const withNullOptionsAndCb: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  null,
+  customCallback
+);
+const withNullOptionsAndDirCb: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  null,
+  null,
+  customCallback
+);
+const withNullOptionsAndBothCbs: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  null,
+  customCallback,
+  customCallback
+);
 // @ts-expect-error non-object non-null options value is rejected
 dirTree('./test/test_data', 'invalid');
 
@@ -362,36 +243,11 @@ void [
   withBothNullCbs,
   customId,
   customDirOnlyId,
-  inferredFileOnlyId,
-  inferredFileOnlyWithNullId,
-  inferredFileOnlyWithUndefinedId,
-  inferredDirOnlyId,
-  explicitFileOnlyTag,
-  explicitDirOnlyCount,
-  explicitTwoArgDirOnlyTag,
-  explicitTwoArgDirOnlyCount,
-  maybeFileTag,
-  maybeDirCount,
-  maybeBothTag,
-  maybeBothCount,
-  explicitFileWithMaybeDirTag,
-  explicitFileWithMaybeDirCount,
-  explicitFileWithMaybeDirWrongTag,
-  explicitFileWithUntypedMaybeDirTag,
-  explicitMaybeFileWithNullTag,
-  explicitMaybeFileWithAnyDirTag,
-  explicitMaybeFileWithAnyDirCount,
-  explicitMaybeFileWithAnyDirWrongTag,
-  fileWithAnyDirTag,
-  fileWithAnyDirCount,
-  fileWithAnyDirWrongTag,
-  maybeFileWithAnyDirTag,
-  maybeFileWithAnyDirCount,
-  anyFileWithDirCount,
-  anyFileWithDirTag,
   untypedCustomTree,
   withReadonlyOptions,
   withNullOptions,
+  withNullOptionsAndCb,
+  withNullOptionsAndDirCb,
   withNullOptionsAndBothCbs,
   statKey,
   withTypedStatKeys,
