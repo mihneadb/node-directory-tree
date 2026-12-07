@@ -7,13 +7,14 @@ const { spawnSync } = require('child_process');
 const { expect } = require('chai');
 
 const repoRoot = path.resolve(__dirname, '..');
+const cliBin = path.join(repoRoot, 'bin', 'index.js');
 const isRootOrWindows =
   process.platform === 'win32' ||
   (typeof process.getuid === 'function' && process.getuid() === 0);
 
-function runCli(args) {
-  return spawnSync(process.execPath, ['--no-deprecation', 'bin/index.js', ...args], {
-    cwd: repoRoot,
+function runCli(args, cwd = repoRoot) {
+  return spawnSync(process.execPath, ['--no-deprecation', cliBin, ...args], {
+    cwd,
     encoding: 'utf8',
   });
 }
@@ -111,10 +112,92 @@ describe('CLI (bin/index.js)', () => {
     expectCliError(runCli([tmpDir, '--output=']), /--output requires/i);
     expectCliError(runCli([tmpDir, '--pretty=false']), /unknown value/i);
     expectCliError(runCli([tmpDir, '--unknown=1']), /unknown option/i);
+  });
 
-    const res = runCli([tmpDir, '--depth=0\n1']);
+  it('preserves newlines in inline --flag=value arguments', () => {
+    expectCliError(runCli([tmpDir, '--depth=0\n1']), /--depth.*non-negative integer/i);
+
+    const excl = runCli([tmpDir, '--exclude=a\nb']);
+    expect(excl.status).to.equal(0);
+    expect(excl.stderr).to.equal('');
+    expect(JSON.parse(excl.stdout).children.map((c) => c.name)).to.include('a.txt');
+
+    if (process.platform !== 'win32') {
+      const truncated = path.join(tmpDir, 'out');
+      const withNewline = path.join(tmpDir, 'out\nfile.json');
+      try {
+        const res = runCli([tmpDir, '--output=' + withNewline]);
+        expect(res.status).to.equal(0);
+        expect(res.stderr).to.equal('');
+        expect(fs.existsSync(truncated)).to.equal(false);
+        expect(JSON.parse(fs.readFileSync(withNewline, 'utf8')).name).to.equal(path.basename(tmpDir));
+      } finally {
+        fs.rmSync(truncated, { force: true });
+        fs.rmSync(withNewline, { force: true });
+      }
+    }
+  });
+
+  it('rejects trailing junk in long-option tokens while keeping positional paths', () => {
+    for (const args of [
+      ['--help trailing'],
+      [tmpDir, '--pretty foo'],
+      ['--pretty foo', tmpDir],
+      [tmpDir, '--pretty\nfoo'],
+      [tmpDir, '--depth foo', '0'],
+    ]) {
+      expectCliError(runCli(args), /unknown option/i);
+    }
+    expectCliError(runCli([tmpDir, '--pretty', 'foo']), /unknown value/i);
+
+    const res = runCli(['--pretty', tmpDir]);
     expect(res.status).to.equal(0);
-    expect(JSON.parse(res.stdout).children).to.equal(undefined);
+    expect(res.stderr).to.equal('');
+    expect(res.stdout).to.include('\n  ');
+    expect(JSON.parse(res.stdout).name).to.equal(path.basename(tmpDir));
+  });
+
+  it('consumes dash-prefixed values for pending options without cluster splitting', () => {
+    const dashedDir = path.join(tmpDir, '-foo');
+    const dashedFile = path.join(tmpDir, '-foo.txt');
+    fs.mkdirSync(dashedDir);
+    fs.writeFileSync(dashedFile, 'x');
+    try {
+      const excl = runCli([tmpDir, '-e', '-foo']);
+      expect(excl.status).to.equal(0);
+      expect(excl.stderr).to.equal('');
+      const names = JSON.parse(excl.stdout).children.map((c) => c.name);
+      expect(names).to.include('a.txt');
+      expect(names).to.not.include('-foo');
+      expect(names).to.not.include('-foo.txt');
+
+      const byPath = runCli(['-p', '-foo'], tmpDir);
+      expect(byPath.status).to.equal(0);
+      expect(byPath.stderr).to.equal('');
+      expect(JSON.parse(byPath.stdout).name).to.equal('-foo');
+
+      for (const pattern of ['-hp', '-f', '--foo']) {
+        const res = runCli([tmpDir, '-e', pattern]);
+        expect(res.status).to.equal(0);
+        expect(res.stderr).to.equal('');
+      }
+    } finally {
+      fs.rmSync(dashedDir, { recursive: true, force: true });
+      fs.rmSync(dashedFile, { force: true });
+    }
+  });
+
+  it('trims spaces around comma-separated --attributes items', () => {
+    const res = runCli([tmpDir, '--attributes', ' size , type , extension ']);
+    expect(res.status).to.equal(0);
+    expect(res.stderr).to.equal('');
+    const tree = JSON.parse(res.stdout);
+    expect(tree.type).to.equal('directory');
+    expect(tree.size).to.be.a('number');
+    const file = tree.children.find((c) => c.name === 'a.txt');
+    expect(file.size).to.equal(5);
+    expect(file.type).to.equal('file');
+    expect(file.extension).to.equal('.txt');
   });
 
   it('rejects repeated values across aliases and permits a retry after an empty flag', () => {
@@ -154,7 +237,7 @@ describe('CLI (bin/index.js)', () => {
   });
 
   it('prints usage to stdout with exit 0 for --help and -h without old typos', () => {
-    for (const flag of ['--help', '-h', '--help trailing']) {
+    for (const flag of ['--help', '-h']) {
       const res = runCli([flag]);
       expect(res.status).to.equal(0);
       expect(res.stderr).to.equal('');

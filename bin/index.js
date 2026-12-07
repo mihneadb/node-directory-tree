@@ -49,17 +49,6 @@ const USAGE = [
 ].join('\n');
 
 function parseArgs(argv) {
-  const tokens = [];
-  for (const arg of argv) {
-    if (/^-[^\d-]{2,}$/.test(arg)) {
-      for (const alias of arg.slice(1).split('')) {
-        tokens.push('-' + alias);
-      }
-    } else {
-      tokens.push(arg);
-    }
-  }
-
   const options = Object.create(null);
   let pending;
 
@@ -70,25 +59,40 @@ function parseArgs(argv) {
     options[name] = value;
   }
 
-  for (const arg of tokens) {
-    // Match the legacy parser's first line for inline values.
-    const inline = /^(--\S+?)=(.*)/.exec(arg);
-    const flag = inline || /^(--\S+|-[^\d-]$)/.exec(arg);
-    if (flag) {
-      const name = OPTION_NAMES.get(flag[1]);
-      if (!name) {
-        throw new Error(`Unknown option: ${arg}`);
+  function applyFlag(name, raw, inline) {
+    const boolean = name === 'help' || name === 'pretty';
+    if (boolean && inline) {
+      throw new Error(`Unknown value: ${raw}`);
+    }
+    const value = inline ? inline[2] : boolean ? true : null;
+    assign(name, value);
+    pending = value === null ? name : undefined;
+  }
+
+  for (const arg of argv) {
+    if (!pending && /^-[^\d-]{2,}$/.test(arg)) {
+      for (let i = 1; i < arg.length; i++) {
+        const token = '-' + arg[i];
+        const name = OPTION_NAMES.get(token);
+        if (!name) {
+          throw new Error(`Unknown option: ${token}`);
+        }
+        applyFlag(name, token, null);
       }
-      const boolean = name === 'help' || name === 'pretty';
-      if (boolean && inline) {
-        throw new Error(`Unknown value: ${arg}`);
-      }
-      const value = inline ? inline[2] : boolean ? true : null;
-      assign(name, value);
-      pending = value === null ? name : undefined;
+      continue;
+    }
+
+    const inline = /^(--\S+?)=([\s\S]*)$/.exec(arg);
+    const flag = inline || /^(--\S[\s\S]*|-[^\d-])$/.exec(arg);
+    const name = flag && OPTION_NAMES.get(flag[1]);
+
+    if (name) {
+      applyFlag(name, arg, inline);
     } else if (pending) {
       assign(pending, arg);
       pending = undefined;
+    } else if (flag) {
+      throw new Error(`Unknown option: ${arg}`);
     } else if (options.path === undefined) {
       assign('path', arg);
     } else {
@@ -166,7 +170,7 @@ try {
   const result = directoryTree(options.path, {
     depth,
     exclude: exclude ? [exclude] : undefined,
-    attributes: options.attributes ? options.attributes.split(',') : undefined,
+    attributes: options.attributes ? options.attributes.split(',').map((attr) => attr.trim()) : undefined,
   });
 
   if (result === null) {
