@@ -747,6 +747,33 @@ describe('directoryTree', () => {
     });
   });
 
+  it('reads current attributes and normalizePath after a callback changes them', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-callback-'));
+    try {
+      for (const prefix of ['a', 'b']) {
+        const name = process.platform === 'win32' ? prefix + '.txt' : prefix + '\\file.txt';
+        fs.writeFileSync(path.join(dir, name), 'data');
+      }
+      const paths = fs.readdirSync(dir).map(name => path.join(dir, name));
+      const options = { attributes: ['extension'], normalizePath: false };
+      const seen = [];
+      const tree = dirtree(dir, options, (item, reportedPath, stats) => {
+        seen.push([reportedPath, stats.size]);
+        options.attributes = ['size', 'type'];
+        options.normalizePath = true;
+      });
+
+      expect(seen).to.deep.equal([[paths[0], 4], [paths[1].replace(/\\/g, '/'), 4]]);
+      expect(tree.children[0]).to.have.property('extension', '.txt');
+      expect(tree.children[0]).to.not.have.property('size');
+      expect(tree.children[1]).to.include({ size: 4, type: 'file' });
+      expect(tree.children[1]).to.not.have.property('extension');
+      expect(tree).to.have.property('type', 'directory');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   describe('withFileTypes traversal', () => {
     let tmpDir;
 
@@ -894,29 +921,59 @@ describe('directoryTree', () => {
       }
     });
 
-    it('reads current attributes and normalizePath after a callback changes them', () => {
-      const dir = path.join(tmpDir, 'mutations');
-      fs.mkdirSync(dir);
-      for (const prefix of ['a', 'b']) {
-        const name = process.platform === 'win32' ? prefix + '.txt' : prefix + '\\file.txt';
-        fs.writeFileSync(path.join(dir, name), 'data');
+    it('skips overlong child paths before applying maxEntries', function () {
+      if (process.platform === 'win32') this.skip();
+      const limit = process.platform === 'darwin' ? 1024 : 4096;
+      let parent = tmpDir;
+      try {
+        while (Buffer.byteLength(parent) < limit - 40) {
+          const length = Math.min(200, limit - 32 - Buffer.byteLength(parent));
+          parent = path.join(parent, 'd'.repeat(length));
+          fs.mkdirSync(parent);
+        }
+      } catch (_e) {
+        this.skip();
       }
-      const paths = fs.readdirSync(dir).map(name => path.join(dir, name));
-      const options = { attributes: ['extension'], normalizePath: false };
-      const seen = [];
-      const tree = dirtree(dir, options, (item, reportedPath, stats) => {
-        seen.push([reportedPath, stats.size]);
-        options.attributes = ['size', 'type'];
-        options.normalizePath = true;
-      });
 
-      expect(seen).to.deep.equal([[paths[0], 4], [paths[1].replace(/\\/g, '/'), 4]]);
-      expect(tree.children[0]).to.have.property('extension', '.txt');
-      expect(tree.children[0]).to.not.have.property('size');
-      expect(tree.children[1]).to.include({ size: 4, type: 'file' });
-      expect(tree.children[1]).to.not.have.property('extension');
-      expect(tree).to.have.property('type', 'directory');
+      const shortRoot = path.join(tmpDir, 'short');
+      const files = path.join(shortRoot, 'files');
+      const longName = '界'.repeat(20);
+      fs.mkdirSync(files, { recursive: true });
+      fs.writeFileSync(path.join(files, 'a'), '');
+      fs.writeFileSync(path.join(files, longName), '');
+      fs.symlinkSync(shortRoot, path.join(parent, 'link'), 'dir');
+
+      const dir = path.join(parent, 'link', 'files');
+      let shortName = 'a';
+      for (let code = 98; fs.readdirSync(dir)[0] !== shortName && code <= 122; code++) {
+        fs.unlinkSync(path.join(files, shortName));
+        shortName = String.fromCharCode(code);
+        fs.writeFileSync(path.join(files, shortName), '');
+      }
+      if (fs.readdirSync(dir)[0] !== shortName) this.skip();
+
+      const shortPath = path.join(dir, shortName);
+      expect(fs.readdirSync(dir)).to.deep.equal([shortName, longName]);
+      expect(() => fs.lstatSync(path.join(dir, longName))).to.throw().with.property('code', 'ENAMETOOLONG');
+      const expected = { path: dir, name: 'files', children: [{ path: shortPath, name: shortName }] };
+      expect([dirtree(dir), dirtree(dir, { maxEntries: 1 })]).to.deep.equal([expected, expected]);
     });
+
+    for (const [option, makeFilter] of [['exclude', () => /^$/], ['extensions', () => /\.txt$/]]) {
+      it('reads current attributes when ' + option + ' lastIndex is coerced', () => {
+        const filter = makeFilter();
+        const options = { attributes: ['type'], [option]: filter };
+        filter.lastIndex = {
+          valueOf() {
+            options.attributes = ['size'];
+            return 0;
+          },
+        };
+        const tree = dirtree(tmpDir, options);
+        expect(tree.children.filter(child => !child.children).map(child => child.size)).to.deep.equal([1, 1]);
+        expect(tree).to.have.property('size', 3);
+      });
+    }
 
     it('reads current attributes when a custom filter changes them without callbacks', () => {
       const options = { attributes: ['type'], extensions: /\.txt$/ };
