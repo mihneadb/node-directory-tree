@@ -59,13 +59,17 @@ describe('traversal options', () => {
 
     it('uses the real target of a symlink root and respects followSymlinks default and false', () => {
       const options = Object.freeze({ stayInRoot: true, followSymlinks: true });
-      const tree = dirTree(alias, options);
-      expect(tree.isSymbolicLink).to.equal(true);
-      expect(tree.children.map(child => child.name).sort()).to.deep.equal([
-        '..inside', 'inside-link', 'inside.txt',
-      ]);
+      for (const target of [alias, alias + path.sep]) {
+        const tree = dirTree(target, options);
+        expect(tree.path).to.equal(target);
+        expect(tree.isSymbolicLink).to.equal(true);
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal([
+          '..inside', 'inside-link', 'inside.txt',
+        ]);
+      }
       for (const noFollow of [{ stayInRoot: true }, { stayInRoot: true, followSymlinks: false }]) {
         expect(dirTree(alias, noFollow)).to.equal(null);
+        expect(dirTree(alias + path.sep, noFollow)).to.equal(null);
         expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
       }
     });

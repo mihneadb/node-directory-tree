@@ -394,16 +394,20 @@ describe('CLI (bin/index.js)', () => {
 
     it('fails with a clear message naming --follow-symlinks for a symlink root without the flag and succeeds with it', () => {
       expectCliError(runCli([rootLink]), /--follow-symlinks/);
+      expectCliError(runCli([rootLink + path.sep]), /--follow-symlinks/);
       expectCliError(runCli([fileRootLink]), /--follow-symlinks/);
 
-      const followedDir = runCli(['--follow-symlinks', rootLink]);
-      expect(followedDir.status).to.equal(0);
-      expect(followedDir.stderr).to.equal('');
-      const dirTree = JSON.parse(followedDir.stdout);
-      expect(dirTree.isSymbolicLink).to.equal(true);
-      expect(dirTree.children.map((c) => c.name).sort()).to.deep.equal([
-        'dir_link', 'file_link.txt', 'real.txt',
-      ]);
+      for (const target of [rootLink, rootLink + path.sep]) {
+        const followedDir = runCli(['--follow-symlinks', target]);
+        expect(followedDir.status).to.equal(0);
+        expect(followedDir.stderr).to.equal('');
+        const dirTree = JSON.parse(followedDir.stdout);
+        expect(dirTree.path).to.equal(target);
+        expect(dirTree.isSymbolicLink).to.equal(true);
+        expect(dirTree.children.map((c) => c.name).sort()).to.deep.equal([
+          'dir_link', 'file_link.txt', 'real.txt',
+        ]);
+      }
 
       const followedFile = runCli([fileRootLink, '--follow-symlinks']);
       expect(followedFile.status).to.equal(0);

@@ -19,6 +19,17 @@ describe('directoryTree lstat-first and symlink handling', () => {
     return Object.assign(Object.create(Object.getPrototypeOf(st)), st, overrides);
   }
 
+  function makeSymlink(context, target, linkPath, type) {
+    try {
+      fs.symlinkSync(target, linkPath, type);
+    } catch (error) {
+      if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+        context.skip();
+      }
+      throw error;
+    }
+  }
+
   afterEach(() => {
     for (const dir of tmpDirs) {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -58,20 +69,14 @@ describe('directoryTree lstat-first and symlink handling', () => {
     }
   });
 
-  describe('POSIX symlink behavior', function () {
-    before(function () {
-      if (process.platform === 'win32') {
-        this.skip();
-      }
-    });
-
-    it('should not throw, recurse, or call statSync on dangling or dir symlinks when followSymlinks is false', () => {
+  describe('symlink behavior', function () {
+    it('should not throw, recurse, or call statSync on dangling or dir symlinks when followSymlinks is false', function () {
       const root = makeTempDir();
       fs.writeFileSync(path.join(root, 'real.txt'), 'ok');
       fs.mkdirSync(path.join(root, 'target_dir'));
       fs.writeFileSync(path.join(root, 'target_dir', 'inside.txt'), 'nested');
-      fs.symlinkSync(path.join(root, 'does-not-exist'), path.join(root, 'dangling'));
-      fs.symlinkSync(path.join(root, 'target_dir'), path.join(root, 'dir_link'));
+      makeSymlink(this, path.join(root, 'does-not-exist'), path.join(root, 'dangling'), 'dir');
+      makeSymlink(this, path.join(root, 'target_dir'), path.join(root, 'dir_link'), 'dir');
 
       const origStatSync = fs.statSync;
       const origReaddirSync = fs.readdirSync;
@@ -100,13 +105,13 @@ describe('directoryTree lstat-first and symlink handling', () => {
       }
     });
 
-    it('should handle explicit followSymlinks: true with dangling and valid symlinks while only stat-ing symlinks', () => {
+    it('should handle explicit followSymlinks: true with dangling and valid symlinks while only stat-ing symlinks', function () {
       const root = makeTempDir();
       fs.writeFileSync(path.join(root, 'real.txt'), 'ok');
       fs.mkdirSync(path.join(root, 'target_dir'));
       fs.writeFileSync(path.join(root, 'target_dir', 'inside.txt'), 'nested');
-      fs.symlinkSync(path.join(root, 'does-not-exist'), path.join(root, 'dangling'));
-      fs.symlinkSync(path.join(root, 'target_dir'), path.join(root, 'dir_link'));
+      makeSymlink(this, path.join(root, 'does-not-exist'), path.join(root, 'dangling'), 'dir');
+      makeSymlink(this, path.join(root, 'target_dir'), path.join(root, 'dir_link'), 'dir');
 
       const origStatSync = fs.statSync;
       let statCalls = 0;
@@ -130,11 +135,11 @@ describe('directoryTree lstat-first and symlink handling', () => {
       }
     });
 
-    it('should not mutate caller-provided options object', () => {
+    it('should not mutate caller-provided options object', function () {
       const root = makeTempDir();
       fs.mkdirSync(path.join(root, 'target'));
       fs.writeFileSync(path.join(root, 'target', 'file.txt'), 'data');
-      fs.symlinkSync(path.join(root, 'target'), path.join(root, 'link'));
+      makeSymlink(this, path.join(root, 'target'), path.join(root, 'link'), 'dir');
 
       const options = {
         followSymlinks: true,
@@ -152,7 +157,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(options).to.deep.equal(expectedBefore);
     });
 
-    it('should skip distinct symlinks to an ancestor (a/b1, a/b2 -> ..) and break mutual sibling cycles', () => {
+    it('should skip distinct symlinks to an ancestor (a/b1, a/b2 -> ..) and break mutual sibling cycles', function () {
       const root = makeTempDir();
       const dirA = path.join(root, 'a');
       const dirB = path.join(root, 'b');
@@ -160,10 +165,10 @@ describe('directoryTree lstat-first and symlink handling', () => {
       fs.mkdirSync(dirB);
       fs.writeFileSync(path.join(dirA, 'file.txt'), 'content');
       fs.writeFileSync(path.join(dirB, 'b.txt'), 'b');
-      fs.symlinkSync('..', path.join(dirA, 'b1'));
-      fs.symlinkSync('..', path.join(dirA, 'b2'));
-      fs.symlinkSync(dirB, path.join(dirA, 'to_b'));
-      fs.symlinkSync(dirA, path.join(dirB, 'to_a'));
+      makeSymlink(this, '..', path.join(dirA, 'b1'), 'dir');
+      makeSymlink(this, '..', path.join(dirA, 'b2'), 'dir');
+      makeSymlink(this, dirB, path.join(dirA, 'to_b'), 'dir');
+      makeSymlink(this, dirA, path.join(dirB, 'to_a'), 'dir');
 
       const origReaddirSync = fs.readdirSync;
       let readdirCalls = 0;
@@ -194,12 +199,12 @@ describe('directoryTree lstat-first and symlink handling', () => {
       }
     });
 
-    it('should fall back to realpathSync when ino is 0 to break symlink loops', () => {
+    it('should fall back to realpathSync when ino is 0 to break symlink loops', function () {
       const root = makeTempDir();
       const dirA = path.join(root, 'a');
       fs.mkdirSync(dirA);
       fs.writeFileSync(path.join(dirA, 'file.txt'), 'content');
-      fs.symlinkSync('..', path.join(dirA, 'b'));
+      makeSymlink(this, '..', path.join(dirA, 'b'), 'dir');
 
       const origStatSync = fs.statSync;
       const origLstatSync = fs.lstatSync;
@@ -239,7 +244,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
       }
     });
 
-    it('should distinguish symlink targets with the same ino on different devices', () => {
+    it('should distinguish symlink targets with the same ino on different devices', function () {
       const root = makeTempDir();
       const dir1 = path.join(root, 'dir1');
       const dir2 = path.join(root, 'dir2');
@@ -248,8 +253,8 @@ describe('directoryTree lstat-first and symlink handling', () => {
       fs.mkdirSync(dir2);
       fs.mkdirSync(dir3);
       fs.writeFileSync(path.join(dir3, 'leaf.txt'), 'leaf');
-      fs.symlinkSync(dir2, path.join(dir1, 'link1'));
-      fs.symlinkSync(dir3, path.join(dir2, 'link2'));
+      makeSymlink(this, dir2, path.join(dir1, 'link1'), 'dir');
+      makeSymlink(this, dir3, path.join(dir2, 'link2'), 'dir');
 
       const origStatSync = fs.statSync;
       const origLstatSync = fs.lstatSync;
@@ -280,7 +285,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
       }
     });
 
-    it('should expand sibling branches to the same target without false skips under a symlinked ancestor', () => {
+    it('should expand sibling branches to the same target without false skips under a symlinked ancestor', function () {
       const root = makeTempDir();
       const inner = path.join(root, 'inner');
       const shared = path.join(root, 'shared');
@@ -289,10 +294,10 @@ describe('directoryTree lstat-first and symlink handling', () => {
       fs.mkdirSync(shared);
       fs.mkdirSync(leaf);
       fs.writeFileSync(path.join(leaf, 'item.txt'), 'leaf');
-      fs.symlinkSync(leaf, path.join(shared, 'leafLink'));
-      fs.symlinkSync(shared, path.join(inner, 'branchA'));
-      fs.symlinkSync(shared, path.join(inner, 'branchB'));
-      fs.symlinkSync(inner, path.join(root, 'outer'));
+      makeSymlink(this, leaf, path.join(shared, 'leafLink'), 'dir');
+      makeSymlink(this, shared, path.join(inner, 'branchA'), 'dir');
+      makeSymlink(this, shared, path.join(inner, 'branchB'), 'dir');
+      makeSymlink(this, inner, path.join(root, 'outer'), 'dir');
 
       const outerTree = dirtree(path.join(root, 'outer'), { followSymlinks: true });
       const branchA = outerTree.children.find((c) => c.name === 'branchA');
@@ -307,13 +312,13 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(leafB.children.map((c) => c.name)).to.deep.equal(['item.txt']);
     });
 
-    it('should expand 50 sibling symlinks to the same dir with bounded readdirSync calls (no O(N^2) blowup)', () => {
+    it('should expand 50 sibling symlinks to the same dir with bounded readdirSync calls (no O(N^2) blowup)', function () {
       const root = makeTempDir();
       const target = path.join(root, 'target');
       fs.mkdirSync(target);
       fs.writeFileSync(path.join(target, 'file.txt'), 'data');
       for (let i = 0; i < 50; i++) {
-        fs.symlinkSync(target, path.join(root, `link_${String(i).padStart(2, '0')}`));
+        makeSymlink(this, target, path.join(root, `link_${String(i).padStart(2, '0')}`), 'dir');
       }
 
       const origReaddirSync = fs.readdirSync;
@@ -340,17 +345,6 @@ describe('directoryTree lstat-first and symlink handling', () => {
   });
 
   describe('followSymlinks default and ancestor skipping', () => {
-    function makeSymlink(context, target, linkPath, type) {
-      try {
-        fs.symlinkSync(target, linkPath, type);
-      } catch (error) {
-        if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
-          context.skip();
-        }
-        throw error;
-      }
-    }
-
     it('skips file and directory symlinks and symlink roots by default, and follows only when followSymlinks is true', function () {
       const base = makeTempDir();
       const root = path.join(base, 'root');
@@ -392,6 +386,14 @@ describe('directoryTree lstat-first and symlink handling', () => {
       const defaultNoOpts = dirtree(root);
       expect(defaultNoOpts.children.map((c) => c.name)).to.deep.equal(['real.txt']);
       expect(dirtree(rootLink)).to.equal(null);
+      expect(dirtree(rootLink + path.sep)).to.equal(null);
+      expect(dirtree(rootLink + path.sep + path.sep)).to.equal(null);
+      expect(dirtree(rootLink + path.sep, { stayInRoot: true })).to.equal(null);
+      expect(dirtree(path.join(root, 'real.txt') + path.sep)).to.equal(null);
+
+      const realWithSlash = dirtree(root + path.sep);
+      expect(realWithSlash.path).to.equal(root + path.sep);
+      expect(realWithSlash.children.map((c) => c.name)).to.deep.equal(['real.txt']);
 
       const followed = dirtree(root, { followSymlinks: true, attributes: ['size', 'type'] });
       expect(followed.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file_link.txt', 'real.txt']);
@@ -401,9 +403,44 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(dirLink.children.map((c) => c.name)).to.deep.equal(['inside.txt']);
       expect(followed.size).to.equal(4 + 4 + 6);
 
-      const followedRoot = dirtree(rootLink, { followSymlinks: true, attributes: ['type'] });
-      expect(followedRoot.isSymbolicLink).to.equal(true);
-      expect(followedRoot.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file_link.txt', 'real.txt']);
+      for (const target of [rootLink, rootLink + path.sep]) {
+        const followedRoot = dirtree(target, { followSymlinks: true, attributes: ['type'] });
+        expect(followedRoot.path).to.equal(target);
+        expect(followedRoot.isSymbolicLink).to.equal(true);
+        expect(followedRoot.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file_link.txt', 'real.txt']);
+      }
+    });
+
+    it('compares resolved ancestor paths case-sensitively on case-sensitive filesystems', function () {
+      const base = makeTempDir();
+      const upper = path.join(base, 'A');
+      const lower = path.join(base, 'a');
+      fs.mkdirSync(upper);
+      try {
+        fs.mkdirSync(lower);
+      } catch (error) {
+        if (error.code === 'EEXIST') this.skip();
+        throw error;
+      }
+      if (fs.realpathSync.native(upper) === fs.realpathSync.native(lower)) {
+        this.skip();
+      }
+      fs.writeFileSync(path.join(upper, 'target.txt'), 'ok');
+      makeSymlink(this, upper, path.join(lower, 'to_upper'), 'dir');
+
+      const origRelative = path.relative;
+      try {
+        for (const rel of [origRelative, path.win32.relative]) {
+          path.relative = rel;
+          const tree = dirtree(lower, { followSymlinks: true });
+          const link = tree.children.find((c) => c.name === 'to_upper');
+          expect(link).to.exist;
+          expect(link.isSymbolicLink).to.equal(true);
+          expect(link.children.map((c) => c.name)).to.deep.equal(['target.txt']);
+        }
+      } finally {
+        path.relative = origRelative;
+      }
     });
 
     it('skips symlinks to root and ancestor directories at any depth without consuming maxEntries, size, or callbacks', function () {

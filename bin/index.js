@@ -2,6 +2,7 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const directoryTree = require('../lib/directory-tree');
 
 const OPTION_NAMES = new Map([
@@ -163,11 +164,24 @@ if (options.output !== undefined && !options.output) {
   return;
 }
 
+function stripTrailingSeparators(p) {
+  const minLength = path.parse(p).root.length;
+  let end = p.length;
+  while (end > minLength && (p[end - 1] === '/' || (path.sep === '\\' && p[end - 1] === '\\'))) {
+    end--;
+  }
+  return end === p.length ? p : p.slice(0, end);
+}
+
 try {
-  const stats = options.followSymlinks ? fs.statSync(options.path) : fs.lstatSync(options.path);
+  const lstatPath = stripTrailingSeparators(options.path);
+  let stats = options.followSymlinks ? fs.statSync(options.path) : fs.lstatSync(lstatPath);
   if (stats.isSymbolicLink()) {
     fail(`path ${JSON.stringify(options.path)} is a symbolic link; pass --follow-symlinks to follow it`);
     return;
+  }
+  if (!options.followSymlinks && lstatPath !== options.path && !stats.isDirectory()) {
+    stats = fs.lstatSync(options.path);
   }
   if (stats.isDirectory()) {
     fs.accessSync(options.path, fs.constants.R_OK);
