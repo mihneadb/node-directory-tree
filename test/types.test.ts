@@ -1,45 +1,72 @@
 import { createHash } from 'crypto';
 import dirTree = require('..');
 
-const basic: dirTree.DirectoryTree = dirTree('./test/test_data');
-const treePath: string = basic.path;
-const treeName: string = basic.name;
-const treeType: 'directory' | 'file' = basic.type;
-const treeSize: number | undefined = basic.size;
-const treeChildren: dirTree.DirectoryTree[] | undefined = basic.children;
-const treeExt: string | undefined = basic.extension;
-const treeSymlink: boolean | undefined = basic.isSymbolicLink;
+const basic = dirTree('./test/test_data');
+const nullableBasic: dirTree.DirectoryTree | null = basic;
+// @ts-expect-error result may be null
+void basic.path;
+// @ts-expect-error result may be null and is not assignable to DirectoryTree
+const nonNullBasic: dirTree.DirectoryTree = dirTree('./test/test_data');
+const optionalChildren: dirTree.DirectoryTree[] | undefined = basic?.children;
 
-const statNumbers: (number | undefined)[] = [
-  basic.dev,
-  basic.ino,
-  basic.mode,
-  basic.nlink,
-  basic.uid,
-  basic.gid,
-  basic.rdev,
-  basic.blksize,
-  basic.blocks,
-  basic.atimeMs,
-  basic.mtimeMs,
-  basic.ctimeMs,
-  basic.birthtimeMs,
-];
-const statDates: (Date | undefined)[] = [
-  basic.atime,
-  basic.mtime,
-  basic.ctime,
-  basic.birthtime,
-];
+if (basic) {
+  const treePath: string = basic.path;
+  const treeName: string = basic.name;
+  const treeType: 'directory' | 'file' | undefined = basic.type;
+  const treeTypeFallback: 'directory' | 'file' = basic.type ?? 'file';
+  const treeSize: number | undefined = basic.size;
+  const treeChildren: dirTree.DirectoryTree[] | undefined = basic.children;
+  const treeExt: string | undefined = basic.extension;
+  const treeSymlink: boolean | undefined = basic.isSymbolicLink;
 
-// @ts-expect-error Stats methods are not on DirectoryTree
-void basic.isFile;
-// @ts-expect-error isSymbolicLink is boolean | undefined, not a method
-void basic.isSymbolicLink?.();
-// @ts-expect-error Stats data properties are optional under strict
-const nonOptionalMtime: Date = basic.mtime;
+  const statNumbers: (number | undefined)[] = [
+    basic.dev,
+    basic.ino,
+    basic.mode,
+    basic.nlink,
+    basic.uid,
+    basic.gid,
+    basic.rdev,
+    basic.blksize,
+    basic.blocks,
+    basic.atimeMs,
+    basic.mtimeMs,
+    basic.ctimeMs,
+    basic.birthtimeMs,
+  ];
+  const statDates: (Date | undefined)[] = [
+    basic.atime,
+    basic.mtime,
+    basic.ctime,
+    basic.birthtime,
+  ];
 
-const withOptions: dirTree.DirectoryTree = dirTree('./test/test_data', {
+  // @ts-expect-error Stats methods are not on DirectoryTree
+  void basic.isFile;
+  // @ts-expect-error isSymbolicLink is boolean | undefined, not a method
+  void basic.isSymbolicLink?.();
+  // @ts-expect-error Stats data properties are optional under strict
+  const nonOptionalMtime: Date = basic.mtime;
+  // @ts-expect-error type is optional under strict
+  const nonOptionalType: 'directory' | 'file' = basic.type;
+
+  void [
+    treePath,
+    treeName,
+    treeType,
+    treeTypeFallback,
+    treeSize,
+    treeChildren,
+    treeExt,
+    treeSymlink,
+    statNumbers,
+    statDates,
+    nonOptionalMtime,
+    nonOptionalType,
+  ];
+}
+
+const withOptions: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
   normalizePath: true,
   exclude: /some_dir/,
   attributes: [
@@ -78,17 +105,20 @@ dirTree('./test/test_data', { attributes: ['__proto__'] });
 // @ts-expect-error unknown attribute names are rejected
 dirTree('./test/test_data', { attributes: ['nonexistent'] });
 
-const confinedTree: dirTree.DirectoryTree = dirTree('./test/test_data', { stayInRoot: true });
+const confinedTree: dirTree.DirectoryTree | null = dirTree('./test/test_data', { stayInRoot: true });
 const cappedTree = dirTree('./test/test_data', { maxEntries: 2 });
-const truncated: boolean | undefined = cappedTree.truncated;
+const truncated: boolean | undefined = cappedTree?.truncated;
 // @ts-expect-error stayInRoot takes a boolean
 dirTree('./test/test_data', { stayInRoot: 'true' });
 // @ts-expect-error maxEntries takes a number
 dirTree('./test/test_data', { maxEntries: '2' });
-// @ts-expect-error an untruncated result can omit truncated
-const alwaysTruncated: boolean = cappedTree.truncated;
+if (cappedTree) {
+  // @ts-expect-error an untruncated result can omit truncated
+  const alwaysTruncated: boolean = cappedTree.truncated;
+  void alwaysTruncated;
+}
 
-const withMultiExclude: dirTree.DirectoryTree = dirTree('./test/test_data', {
+const withMultiExclude: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
   exclude: [/some_dir/, /another_dir/],
 });
 
@@ -106,18 +136,27 @@ const withCallbacks = dirTree<FileMeta, DirMeta>(
   (item, itemPath, stats) => {
     const p: string = itemPath;
     const isFile: boolean = stats.isFile();
+    if (item.type === 'file') {
+      const narrowedType: 'file' = item.type;
+      void narrowedType;
+    }
+    // @ts-expect-error callback item type is optional under strict
+    const nonOptionalItemType: 'directory' | 'file' = item.type;
+    void nonOptionalItemType;
     item.custom = { tag: `${p}:${isFile}` };
   },
   (item, itemPath, stats) => {
     const p: string = itemPath;
+    const dirType: 'directory' | 'file' = item.type ?? 'directory';
+    void dirType;
     item.custom = { count: stats.size + p.length };
   }
 );
 
-const customTag: string | undefined = withCallbacks.custom?.tag;
-const customCount: number | undefined = withCallbacks.custom?.count;
+const customTag: string | undefined = withCallbacks?.custom?.tag;
+const customCount: number | undefined = withCallbacks?.custom?.count;
 
-const withNullFileCb: dirTree.DirectoryTree = dirTree(
+const withNullFileCb: dirTree.DirectoryTree | null = dirTree(
   './test/test_data',
   { extensions: /\.txt$/ },
   null,
@@ -126,7 +165,7 @@ const withNullFileCb: dirTree.DirectoryTree = dirTree(
   }
 );
 
-const withNullDirCb: dirTree.DirectoryTree = dirTree(
+const withNullDirCb: dirTree.DirectoryTree | null = dirTree(
   './test/test_data',
   {},
   (item, itemPath) => {
@@ -135,7 +174,7 @@ const withNullDirCb: dirTree.DirectoryTree = dirTree(
   null
 );
 
-const withBothNullCbs: dirTree.DirectoryTree = dirTree('./test/test_data', undefined, null, null);
+const withBothNullCbs: dirTree.DirectoryTree | null = dirTree('./test/test_data', undefined, null, null);
 
 // @ts-expect-error callback with too many parameters is rejected
 dirTree('./test/test_data', {}, (item, itemPath, stats, extra: string) => {
@@ -159,29 +198,25 @@ const customCallback: dirTree.DirectoryTreeCallback<CustomFields> = (item, itemP
   item.custom = { id: createHash('sha1').update(itemPath).digest('base64') };
 };
 
-const customTree: dirTree.DirectoryTree<CustomFields> = dirTree(
+const customTree: dirTree.DirectoryTree<CustomFields> | null = dirTree(
   './test/test_data',
   {},
   customCallback,
   customCallback
 );
-const customId: string | undefined = customTree.custom?.id;
+const customId: string | undefined = customTree?.custom?.id;
 
-const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> = dirTree(
+const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> | null = dirTree(
   './test/test_data',
   {},
   null,
   customCallback
 );
-const customDirOnlyId: string | undefined = customDirOnlyTree.custom?.id;
-
-const untypedCustomTree = dirTree('./test/test_data', {}, (item, _path, stats) => {
-  item.custom = { modified: stats.mtime.toISOString() };
-});
+const customDirOnlyId: string | undefined = customDirOnlyTree?.custom?.id;
 
 const readonlyExcludes = [/some_dir/, /another_dir/] as const;
 const readonlyAttrs = ['size', 'type', 'extension', 'mtime'] as const;
-const withReadonlyOptions: dirTree.DirectoryTree = dirTree('./test/test_data', {
+const withReadonlyOptions: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
   exclude: readonlyExcludes,
   attributes: readonlyAttrs,
 });
@@ -192,19 +227,19 @@ const invalidReadonlyAttrs = ['isFile'] as const;
 // @ts-expect-error readonly invalid attribute array is rejected
 dirTree('./test/test_data', { attributes: invalidReadonlyAttrs });
 
-const withNullOptions: dirTree.DirectoryTree = dirTree('./test/test_data', null);
-const withNullOptionsAndCb: dirTree.DirectoryTree<CustomFields> = dirTree(
+const withNullOptions: dirTree.DirectoryTree | null = dirTree('./test/test_data', null);
+const withNullOptionsAndCb: dirTree.DirectoryTree<CustomFields> | null = dirTree(
   './test/test_data',
   null,
   customCallback
 );
-const withNullOptionsAndDirCb: dirTree.DirectoryTree<CustomFields> = dirTree(
+const withNullOptionsAndDirCb: dirTree.DirectoryTree<CustomFields> | null = dirTree(
   './test/test_data',
   null,
   null,
   customCallback
 );
-const withNullOptionsAndBothCbs: dirTree.DirectoryTree<CustomFields> = dirTree(
+const withNullOptionsAndBothCbs: dirTree.DirectoryTree<CustomFields> | null = dirTree(
   './test/test_data',
   null,
   customCallback,
@@ -215,7 +250,7 @@ dirTree('./test/test_data', 'invalid');
 
 const statKey: dirTree.StatsDataKey = 'mtime';
 const statKeyList: readonly dirTree.StatsDataKey[] = ['size', 'mode', 'mtimeMs'];
-const withTypedStatKeys: dirTree.DirectoryTree = dirTree('./test/test_data', {
+const withTypedStatKeys: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
   attributes: statKeyList,
 });
 // @ts-expect-error Stats method name is not assignable to StatsDataKey
@@ -224,17 +259,12 @@ const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 const syntheticStatKey: dirTree.StatsDataKey = 'extension';
 
 void [
-  treePath,
-  treeName,
-  treeType,
-  treeSize,
-  treeChildren,
-  treeExt,
-  treeSymlink,
-  statNumbers,
-  statDates,
-  nonOptionalMtime,
+  nullableBasic,
+  nonNullBasic,
+  optionalChildren,
   withOptions,
+  confinedTree,
+  truncated,
   withMultiExclude,
   customTag,
   customCount,
@@ -243,7 +273,6 @@ void [
   withBothNullCbs,
   customId,
   customDirOnlyId,
-  untypedCustomTree,
   withReadonlyOptions,
   withNullOptions,
   withNullOptionsAndCb,

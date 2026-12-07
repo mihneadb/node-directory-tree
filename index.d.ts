@@ -9,7 +9,7 @@ declare function directoryTree<
   options?: directoryTree.DirectoryTreeOptions | null,
   onEachFile?: directoryTree.DirectoryTreeCallback<TCustomFile> | null,
   onEachDirectory?: directoryTree.DirectoryTreeCallback<TCustomDir> | null
-): directoryTree.DirectoryTree<TCustomResult>;
+): directoryTree.DirectoryTree<TCustomResult> | null;
 
 export as namespace directoryTree;
 
@@ -23,7 +23,7 @@ declare namespace directoryTree {
     path: string;
     name: string;
     size?: number;
-    type: "directory" | "file";
+    type?: "directory" | "file";
     children?: DirectoryTree<C>[];
     extension?: string;
     isSymbolicLink?: boolean;
