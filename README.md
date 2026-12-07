@@ -92,7 +92,7 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
 | `followSymlinks` | `boolean` | `true` | Follow symlinks (sets `isSymbolicLink: true`) with per-branch cycle detection. Set `false` to skip symlinks. |
 | `stayInRoot` | `boolean` | `false` | Walk from the root's resolved path. When following symlinks, skip links whose targets cannot be resolved or are outside the resolved root. |
-| `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root. The walk is depth-first, with siblings in `readdir` order. Requires a positive safe integer. Other values throw `TypeError`. When the cap omits an eligible entry, the root gets `truncated: true`. With the `size` attribute, directories cut short and their parents get `size: undefined`. |
+| `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root (depth-first, with siblings in `readdir` order). Positive safe integer; other values throw `TypeError`. When entries are omitted the root gets `truncated: true`, and with the `size` attribute, directories cut short (and their parents) get `size: undefined`. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
 
 ```js
@@ -109,7 +109,7 @@ const tree = dirTree('./src', {
 
 `onEachFile` runs for each included file and `onEachDirectory` runs for each included directory once its entry is built. Both receive `(item, path, stats)`:
 
-- `item` is the node object with `path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, `truncated` (set to `true` on the root directory if `maxEntries` cut the walk short), and any requested `attributes`.
+- `item`: the node object (`path`, `name`, `children` for directories unless `depth` stopped traversal there, `isSymbolicLink` for followed symlinks, `truncated` on the root when `maxEntries` stops the walk early, and any requested `attributes`)
 - `path`: the reported path string (normalized if `normalizePath` is `true`)
 - `stats`: the Node.js [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) instance
 
