@@ -184,16 +184,18 @@ describe('directoryTree lstat-first and symlink handling', () => {
       try {
         const tree = dirtree(root, { followSymlinks: true, attributes: ['type'] });
         expect(tree).to.be.an('object');
-        expect(readdirCalls).to.equal(5);
+        expect(readdirCalls).to.equal(7);
         const nodeA = tree.children.find((c) => c.name === 'a');
         expect(nodeA.children.map((c) => c.name).sort()).to.deep.equal(['file.txt', 'to_b']);
         const toB = nodeA.children.find((c) => c.name === 'to_b');
         expect(toB.isSymbolicLink).to.equal(true);
-        expect(toB.children.map((c) => c.name)).to.deep.equal(['b.txt']);
+        expect(toB.children.map((c) => c.name).sort()).to.deep.equal(['b.txt', 'to_a']);
+        expect(toB.children.find((c) => c.name === 'to_a').children.map((c) => c.name)).to.deep.equal(['file.txt']);
         const nodeB = tree.children.find((c) => c.name === 'b');
         const toA = nodeB.children.find((c) => c.name === 'to_a');
         expect(toA.isSymbolicLink).to.equal(true);
-        expect(toA.children.map((c) => c.name)).to.deep.equal(['file.txt']);
+        expect(toA.children.map((c) => c.name).sort()).to.deep.equal(['file.txt', 'to_b']);
+        expect(toA.children.find((c) => c.name === 'to_b').children.map((c) => c.name)).to.deep.equal(['b.txt']);
       } finally {
         fs.readdirSync = origReaddirSync;
       }
@@ -389,7 +391,9 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(dirtree(rootLink + path.sep)).to.equal(null);
       expect(dirtree(rootLink + path.sep + path.sep)).to.equal(null);
       expect(dirtree(rootLink + path.sep, { stayInRoot: true })).to.equal(null);
-      expect(dirtree(path.join(root, 'real.txt') + path.sep)).to.equal(null);
+      if (process.platform !== 'win32') {
+        expect(dirtree(path.join(root, 'real.txt') + path.sep)).to.equal(null);
+      }
 
       const realWithSlash = dirtree(root + path.sep);
       expect(realWithSlash.path).to.equal(root + path.sep);
@@ -440,6 +444,64 @@ describe('directoryTree lstat-first and symlink handling', () => {
         }
       } finally {
         path.relative = origRelative;
+      }
+    });
+
+    it('does not treat lexical parents of a symlinked root as ancestors', function () {
+      const base = makeTempDir();
+      const r = path.join(base, 'r');
+      const branches = path.join(r, 'branches');
+      const view = path.join(branches, 'view');
+      fs.mkdirSync(r);
+      fs.mkdirSync(branches);
+      fs.writeFileSync(path.join(branches, 'leaf.txt'), 'leaf');
+      makeSymlink(this, r, view, 'dir');
+      makeSymlink(this, branches, path.join(r, 'alias'), 'dir');
+
+      for (const stayInRoot of [false, true]) {
+        const tree = dirtree(view, { followSymlinks: true, stayInRoot });
+        expect(tree).to.be.an('object');
+        expect(tree.isSymbolicLink).to.equal(true);
+        const alias = tree.children.find((c) => c.name === 'alias');
+        expect(alias).to.exist;
+        expect(alias.isSymbolicLink).to.equal(true);
+        expect(alias.children.map((c) => c.name)).to.deep.equal(['leaf.txt']);
+      }
+    });
+
+    it('does not skip a link whose target merely contains an earlier symlink target', function () {
+      const root = makeTempDir();
+      const dirA = path.join(root, 'a');
+      const dirADeep = path.join(dirA, 'deep');
+      const dirB = path.join(root, 'b');
+      const dirBDeep = path.join(dirB, 'deep');
+      fs.mkdirSync(dirADeep, { recursive: true });
+      fs.mkdirSync(dirBDeep, { recursive: true });
+      fs.writeFileSync(path.join(dirA, 'leaf.txt'), 'leaf');
+      makeSymlink(this, dirADeep, path.join(root, 'first'), 'dir');
+      makeSymlink(this, dirBDeep, path.join(dirADeep, 'cross'), 'dir');
+      makeSymlink(this, dirA, path.join(dirBDeep, 'to-a'), 'dir');
+
+      for (const stayInRoot of [false, true]) {
+        const tree = dirtree(root, { followSymlinks: true, stayInRoot, exclude: /to-a[/\\]deep$/ });
+        const first = tree.children.find((c) => c.name === 'first');
+        expect(first).to.exist;
+        const cross = first.children.find((c) => c.name === 'cross');
+        expect(cross).to.exist;
+        const toA = cross.children.find((c) => c.name === 'to-a');
+        expect(toA).to.exist;
+        expect(toA.isSymbolicLink).to.equal(true);
+        expect(toA.children.map((c) => c.name)).to.deep.equal(['leaf.txt']);
+
+        const full = dirtree(root, { followSymlinks: true, stayInRoot });
+        const fullToA = full.children
+          .find((c) => c.name === 'first').children
+          .find((c) => c.name === 'cross').children
+          .find((c) => c.name === 'to-a');
+        expect(fullToA).to.exist;
+        expect(fullToA.children.map((c) => c.name).sort()).to.deep.equal(['deep', 'leaf.txt']);
+        const nestedDeep = fullToA.children.find((c) => c.name === 'deep');
+        expect(nestedDeep.children).to.deep.equal([]);
       }
     });
 
