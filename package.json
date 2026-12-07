@@ -12,6 +12,13 @@
   ],
   "main": "lib/directory-tree.js",
   "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./lib/directory-tree.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "directory-tree": "bin/index.js"
   },
@@ -51,7 +58,7 @@
   "scripts": {
     "lint": "eslint .",
     "test": "mocha",
-    "test-ts": "tsc -p tsconfig.types.json",
+    "test-ts": "tsc -p tsconfig.types.json && tsc -p tsconfig.types-node16.json && tsc -p tsconfig.types-bundler.json",
     "verify": "npm run lint && npm test && npm run test-ts",
     "bench": "node bench/run.js"
   }
