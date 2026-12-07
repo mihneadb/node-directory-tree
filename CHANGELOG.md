@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+### Changed
+
+- Faster traversal when stat metadata is not needed: read directories with `withFileTypes` (falling back to plain `readdirSync` on Node 10.0–10.9), reuse `readdir` names and joined prefixes, compute extensions lazily, and read `fs.Stats` attributes directly. On the 15-run benchmark, median traversal time drops from 97.73 ms to 9.86 ms on the 20,000-file wide tree (9.9x), 68.44 ms to 13.47 ms on the balanced tree (5.1x), 68.42 ms to 14.73 ms with `extensions` (4.6x), and 51.92 ms to 12.27 ms with `exclude` (4.2x). When per-child `lstat` is skipped, a regular file removed after `readdir` is still included.
+
 ## 3.8.1
 
 ### Internal
