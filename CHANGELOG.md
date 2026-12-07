@@ -9,6 +9,18 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 - `stayInRoot` skips followed symlinks whose targets are outside the root.
 - `maxEntries` caps the entries below the root and marks a partial tree with `truncated: true`.
 
+## 3.7.1
+
+### Internal
+
+- Simplify library traversal and CLI option parsing.
+
+## 3.7.0
+
+### Added
+
+- Deprecation warnings for the 4.0.0 symlink and Node.js changes. See [MIGRATION.md](MIGRATION.md).
+
 ### Internal
 
 - Add a manual npm Trusted Publishing workflow with a dry-run default.

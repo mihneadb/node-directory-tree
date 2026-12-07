@@ -125,27 +125,25 @@ if (!options.path) {
 
 let depth;
 if (options.depth !== undefined) {
-  const parsed = /^\d+$/.test(options.depth) ? Number(options.depth) : NaN;
-  if (!Number.isSafeInteger(parsed)) {
+  depth = /^\d+$/.test(options.depth) ? Number(options.depth) : NaN;
+  if (!Number.isSafeInteger(depth)) {
     fail(`--depth must be a non-negative integer (${options.depth === null ? 'missing value' : JSON.stringify(options.depth)})`);
     return;
   }
-  depth = parsed;
+}
+
+if (options.exclude === null) {
+  fail('--exclude requires a regular expression pattern');
+  return;
 }
 
 let exclude;
-if (options.exclude !== undefined) {
-  if (options.exclude === null) {
-    fail('--exclude requires a regular expression pattern');
+if (options.exclude) {
+  try {
+    exclude = new RegExp(options.exclude);
+  } catch (err) {
+    fail(`invalid --exclude regex: ${err.message}`);
     return;
-  }
-  if (options.exclude !== '') {
-    try {
-      exclude = new RegExp(options.exclude);
-    } catch (err) {
-      fail(`invalid --exclude regex: ${err.message}`);
-      return;
-    }
   }
 }
 
