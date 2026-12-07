@@ -256,6 +256,26 @@ describe('traversal options', () => {
         fs.realpathSync.native = realpathNative;
       }
     });
+
+    it('keeps using the initial native realpath resolver if a callback wraps fs.realpathSync', () => {
+      const realpathSync = fs.realpathSync;
+      let wrapped = false;
+
+      try {
+        const tree = dirTree(root, { stayInRoot: true }, () => {
+          if (!wrapped) {
+            wrapped = true;
+            fs.realpathSync = (...args) => realpathSync(...args);
+          }
+        });
+        expect(wrapped).to.equal(true);
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal([
+          '..inside', 'inside-link', 'inside.txt',
+        ]);
+      } finally {
+        fs.realpathSync = realpathSync;
+      }
+    });
   });
 
   it('rejects a differently cased root prefix even with Windows path semantics', () => {
