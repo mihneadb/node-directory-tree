@@ -2,6 +2,16 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+### Breaking (Types)
+
+Ships in 4.0.0 (see [MIGRATION.md](MIGRATION.md)):
+
+- Export `StatsDataKey` on the `directoryTree` namespace (`dirTree.StatsDataKey`).
+- Accept `null` for `options`.
+- Type `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` as `readonly` arrays.
+
 ## 3.9.0
 
 ### Changed

@@ -175,6 +175,54 @@ const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> = dirTree(
 );
 const customDirOnlyId: string | undefined = customDirOnlyTree.custom?.id;
 
+const untypedCustomTree = dirTree('./test/test_data', {}, (item, _path, stats) => {
+  item.custom = { modified: stats.mtime.toISOString() };
+});
+
+const readonlyExcludes = [/some_dir/, /another_dir/] as const;
+const readonlyAttrs = ['size', 'type', 'extension', 'mtime'] as const;
+const withReadonlyOptions: dirTree.DirectoryTree = dirTree('./test/test_data', {
+  exclude: readonlyExcludes,
+  attributes: readonlyAttrs,
+});
+const invalidReadonlyExcludes = ['some_dir'] as const;
+// @ts-expect-error readonly non-RegExp array is rejected for exclude
+dirTree('./test/test_data', { exclude: invalidReadonlyExcludes });
+const invalidReadonlyAttrs = ['isFile'] as const;
+// @ts-expect-error readonly invalid attribute array is rejected
+dirTree('./test/test_data', { attributes: invalidReadonlyAttrs });
+
+const withNullOptions: dirTree.DirectoryTree = dirTree('./test/test_data', null);
+const withNullOptionsAndCb: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  null,
+  customCallback
+);
+const withNullOptionsAndDirCb: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  null,
+  null,
+  customCallback
+);
+const withNullOptionsAndBothCbs: dirTree.DirectoryTree<CustomFields> = dirTree(
+  './test/test_data',
+  null,
+  customCallback,
+  customCallback
+);
+// @ts-expect-error non-object non-null options value is rejected
+dirTree('./test/test_data', 'invalid');
+
+const statKey: dirTree.StatsDataKey = 'mtime';
+const statKeyList: readonly dirTree.StatsDataKey[] = ['size', 'mode', 'mtimeMs'];
+const withTypedStatKeys: dirTree.DirectoryTree = dirTree('./test/test_data', {
+  attributes: statKeyList,
+});
+// @ts-expect-error Stats method name is not assignable to StatsDataKey
+const invalidStatKey: dirTree.StatsDataKey = 'isFile';
+// @ts-expect-error synthetic attribute is not a StatsDataKey
+const syntheticStatKey: dirTree.StatsDataKey = 'extension';
+
 void [
   treePath,
   treeName,
@@ -195,4 +243,14 @@ void [
   withBothNullCbs,
   customId,
   customDirOnlyId,
+  untypedCustomTree,
+  withReadonlyOptions,
+  withNullOptions,
+  withNullOptionsAndCb,
+  withNullOptionsAndDirCb,
+  withNullOptionsAndBothCbs,
+  statKey,
+  withTypedStatKeys,
+  invalidStatKey,
+  syntheticStatKey,
 ];
