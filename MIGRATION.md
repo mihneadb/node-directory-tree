@@ -1,10 +1,15 @@
 # Upgrading to 4.0.0
 
-3.x warns once per process (once per worker thread when used in workers) for the Node.js, `followSymlinks`, and ancestor-link changes below (`DIRTREE_DEP001`–`DIRTREE_DEP003`); the TypeScript and `exports` items do not emit warnings. `--no-deprecation` hides them, and under `--throw-deprecation` 3.x skips them rather than throwing.
+After upgrading, trees can be smaller, and directory sizes can drop because symbolic links are no longer followed by default and symlinks to ancestor directories are skipped even when following links. (3.x warned with `DIRTREE_DEP001`–`DIRTREE_DEP003`; those warnings are removed in 4.0.0.)
 
-- **Node.js (DIRTREE_DEP003).** Upgrade to Node.js 22 or later while using 3.x.
-- **Following symlinks (DIRTREE_DEP001).** `followSymlinks` will default to `false`. Pass `{ followSymlinks: true }` in 3.x to keep following links and silence this warning. Pass `{ followSymlinks: false }` to adopt the new default now.
-- **Links to ancestors (DIRTREE_DEP002).** The walk will skip symlinks to ancestor directories even with `followSymlinks: true`. Exclude those link paths in 3.x and update code that uses their entries.
-- **TypeScript typings.** `StatsDataKey` is exported as `dirTree.StatsDataKey`; rename your alias if you already declared or augmented `directoryTree.StatsDataKey`. `options` accepts `null`. `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` are `readonly` arrays, so `.push()` on those properties and narrowing the false branch of `Array.isArray(exclude)` to `RegExp` fail to type-check; copy before mutating or keep a local mutable array.
-- **TypeScript.** The return type will be `DirectoryTree | null`, and `DirectoryTree.type` will be optional. Handle a `null` result and check `type` before using it. Request the `type` attribute when you need it.
-- **Package imports.** The package will define an `exports` map that blocks deep imports such as `directory-tree/lib/directory-tree`. Switch to the `directory-tree` package entry point in 3.x.
+- **Node.js.** 4.0.0 requires Node.js 22 or later. Upgrade to Node.js 22+, or stay on 3.x if you need an older Node version.
+- **Following symlinks.** `followSymlinks` defaults to `false`; only an explicit `followSymlinks: true` follows links, and a symlink root returns `null` by default. Pass `{ followSymlinks: true }` in the API or `--follow-symlinks` in the CLI to keep following links (without `--follow-symlinks`, the CLI fails on a symlink root).
+- **Links to ancestors.** Even with `followSymlinks: true`, 4.0.0 skips directory symlinks pointing to the walk root or an ancestor of the link at any depth. Exclude those link paths or update code that expects their entries.
+- **Package imports.** 4.0.0 defines an `exports` map that exposes only `.` and `./package.json` (CommonJS only) and blocks deep imports such as `directory-tree/lib/directory-tree`. Import from `'directory-tree'` instead (`import dirTree from 'directory-tree'` works via Node's CommonJS interop).
+- **Nullable result and optional `type` (TypeScript).** `dirTree(...)` returns `DirectoryTree | null`, and `DirectoryTree.type` is optional. Guard against `null` before reading properties, check `type` before using it, and request the `type` attribute when you need it.
+- **Other TypeScript typings.** `StatsDataKey` is exported as `dirTree.StatsDataKey` (rename your alias if you already declared or augmented `directoryTree.StatsDataKey`), and `options` accepts `null`. `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` are `readonly` arrays, so `.push()` on those properties and narrowing the false branch of `Array.isArray(exclude)` to `RegExp` fail to type-check. Copy before mutating (or keep a local mutable array), and use a type predicate to narrow `exclude`:
+
+  ```ts
+  const isRegExpList = (v: RegExp | readonly RegExp[]): v is readonly RegExp[] =>
+    Array.isArray(v);
+  ```

@@ -76,7 +76,7 @@ For a `photos` directory containing `summer/windsurf.jpg` (400 bytes), `winter/s
 }
 ```
 
-Returns `null` if the root path does not exist (or `lstat` fails on it), is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. If listing a directory fails with an error other than the ones named under Security notes (for example `EIO` from `readdir`), the error is thrown.
+Returns `null` if the root path does not exist (or `lstat` fails on it), is a symlink without `followSymlinks: true`, is excluded, does not match `extensions` (for a file), or is not a regular file or directory. Followed symlinks also carry `isSymbolicLink: true`. If listing a directory fails with an error other than the ones named under Security notes (for example `EIO` from `readdir`), the error is thrown.
 
 A regular file deleted after its directory is read may still appear in the tree when the walk uses directory entry types.
 
@@ -92,7 +92,7 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | `extensions` | `RegExp` | `undefined` | Include only files whose lowercase extension (e.g. `.js`) matches. Falsy values are ignored; other non-`RegExp` values throw `TypeError`. |
 | `attributes` | `string[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). `__proto__`, `constructor`, `prototype`, unknown keys and methods are ignored. |
 | `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
-| `followSymlinks` | `boolean` | `true` | Follow symlinks (sets `isSymbolicLink: true`) with per-branch cycle detection. Set `false` to skip symlinks. |
+| `followSymlinks` | `boolean` | `false` | Set `true` to follow symlinks (sets `isSymbolicLink: true`). Skips directory links to the walk root or an ancestor, with per-branch cycle detection for other links. |
 | `stayInRoot` | `boolean` | `false` | Walk from the root's resolved path. When following symlinks, skip links whose targets cannot be resolved or are outside the resolved root. |
 | `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root (depth-first, with siblings in `readdir` order). Positive safe integer; other values throw `TypeError`. When entries are omitted the root gets `truncated: true`, and with the `size` attribute, directories cut short (and their parents) get `size: undefined`. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
@@ -132,7 +132,7 @@ const tree = dirTree(
 
 ### Using size with depth
 
-Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, `followSymlinks: false`, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit—and their ancestor directories—get `size: undefined` instead of a partial sum.
+Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, unfollowed symlinks, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit—and their ancestor directories—get `size: undefined` instead of a partial sum.
 
 ```js
 const dirTree = require('directory-tree');
@@ -214,11 +214,12 @@ Options
   --attributes string    Comma-separated file attributes to include. Example:
                          --attributes size,type,extension. With depth,
                          directories at the depth limit have size: undefined.
+  --follow-symlinks      Follow symbolic links during traversal.
   --pretty               Pretty-print JSON output.
   -h, --help             Print this usage guide.
 ```
 
-Exit codes: `0` on success (including `--help`), `1` on error (writes a single `Error: ...` line to stderr). Deprecation warnings can also add lines to stderr.
+Exit codes: `0` on success (including `--help`), `1` on error (writes a single `Error: ...` line to stderr, including when the root path is a symlink without `--follow-symlinks`).
 
 ## TypeScript
 
@@ -236,7 +237,7 @@ const addId: dirTree.DirectoryTreeCallback<CustomFields> = (item, itemPath) => {
   item.custom = { id: createHash('sha1').update(itemPath).digest('base64') };
 };
 
-const tree: dirTree.DirectoryTree<CustomFields> = dirTree(
+const tree: dirTree.DirectoryTree<CustomFields> | null = dirTree(
   './src',
   { attributes: ['size', 'type'], exclude: /node_modules/ },
   addId,
@@ -246,22 +247,22 @@ const tree: dirTree.DirectoryTree<CustomFields> = dirTree(
 if (tree) console.log(tree.name, tree.custom?.id);
 ```
 
-Callbacks may be `null` (for example `dirTree(path, {}, null, onEachDirectory)`), and `DirectoryTree` includes optional `fs.Stats` data properties such as `mtime` when requested via `attributes`. In 4.0.0, `options` also accepts `null` (for example `dirTree(path, null, null, onEachDirectory)`), `exclude` and `attributes` accept `readonly` arrays, and `dirTree.StatsDataKey` is exported for `fs.Stats` attribute names; see [MIGRATION.md](./MIGRATION.md) for upgrade notes.
+`dirTree` returns `DirectoryTree | null`, and `DirectoryTree.type` (along with `fs.Stats` data properties such as `mtime`) is optional because it is only populated when requested via `attributes`. `options` and callbacks may be `null` (for example `dirTree(path, null, null, onEachDirectory)`), `exclude` and `attributes` accept `readonly` arrays, and `dirTree.StatsDataKey` is exported for `fs.Stats` attribute names; see [MIGRATION.md](./MIGRATION.md) for upgrade notes.
 
 ## Security notes
 
-- **Symlinks:** With the default `followSymlinks: true`, the walk can follow links outside the root. Use `{ followSymlinks: false }` for untrusted directories. With `stayInRoot: true`, the root and followed links are resolved using `fs.realpathSync.native` when available and `fs.realpathSync` otherwise. A target must equal the resolved root or start with the resolved root followed by a directory separator, adding one if needed. The comparison is case-sensitive on all platforms, including Windows. The walk starts at the resolved root and reads followed links through their resolved targets. It uses the original traversal paths for results, callbacks, and `exclude` matching, with normalization applied if requested. Concurrent filesystem changes can race the check.
+- **Symlinks:** Symbolic links are skipped by default (`followSymlinks: false`). With `followSymlinks: true`, directory symlinks pointing to the walk root or an ancestor of the link are skipped at any depth, while other links can still point outside the root. Add `stayInRoot: true` to confine followed links to the root: the root and followed links are resolved using `fs.realpathSync.native`, and a target must equal the resolved root or start with the resolved root followed by a directory separator, adding one if needed. The comparison is case-sensitive on all platforms, including Windows. The walk starts at the resolved root and reads followed links through their resolved targets. It uses the original traversal paths for results, callbacks, and `exclude` matching, with normalization applied if requested. Concurrent filesystem changes can race the check.
 - **Large trees:** `maxEntries` caps the number of entries below the root. To detect truncation, the walk may inspect filtered entries and enumerate the entire first eligible directory it omits with `readdir`. Work per directory remains uncapped.
 - **Regular expressions (ReDoS):** `exclude` and `extensions` run as given—`exclude` against each entry's full path (which can be long in deep trees) and `extensions` against file extensions. Avoid untrusted patterns, including untrusted CLI `--exclude` input. Patterns with `g` or `y` flags run on a per-call copy with `lastIndex` reset.
 - **Unreadable and special entries:** Unreadable or vanished directories (`EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, `EBUSY`), broken symlinks, entries where `lstat` fails, and device/FIFO/socket files are skipped. Files that can be `lstat`-ed are still listed even if their contents are unreadable.
 
 ## Node support and compatibility
 
-The package declares Node.js `>=10.0`. CI runs Node 20, 22 and 24 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
+The package declares Node.js `>=22`. CI runs Node 22, 24, and 26 on Linux and Node 22 on Windows. Versions follow [SemVer](https://semver.org/).
 
-Planned for 4.0.0: a Node 22 floor, `followSymlinks` defaulting to `false`, and skipping symlinks to ancestor directories. 3.x emits a one-time `DeprecationWarning` (codes `DIRTREE_DEP001`–`DIRTREE_DEP003`) when your usage is affected; see [MIGRATION.md](./MIGRATION.md). Users on older Node versions can stay on the `3.x` line.
+Upgrading from 3.x? See [MIGRATION.md](./MIGRATION.md) (users on older Node versions can stay on the `3.x` line).
 
-Release notes and migration notes live in [CHANGELOG.md](./CHANGELOG.md).
+Release notes live in [CHANGELOG.md](./CHANGELOG.md).
 
 ## Contributing
 

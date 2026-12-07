@@ -2,12 +2,22 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
-## Unreleased
+## 4.0.0
+
+Trees can be smaller than in 3.x because symbolic links are no longer followed by default, and symlinks to ancestor directories are skipped even when following links. See [MIGRATION.md](MIGRATION.md) for upgrade steps.
+
+### Breaking
+
+- Require Node.js `>=22` (CI runs Node 22, 24, and 26 on Linux and Node 22 on Windows). Removed Node 10 compatibility shims.
+- Add a package `exports` map exposing only the package entry point and `./package.json` (CommonJS only). Deep imports such as `directory-tree/lib/directory-tree` are blocked; `import dirTree from 'directory-tree'` works via Node's CommonJS interop.
+- `followSymlinks` now defaults to `false`; only an explicit `followSymlinks: true` follows symbolic links, and a symlink root returns `null` by default.
+- CLI: add `--follow-symlinks`. Without it, passing a symlink as the root path fails with an error naming `--follow-symlinks`.
+- Skip directory symlinks pointing to the walk root or an ancestor of the link at any depth, even with `followSymlinks: true`.
+- Remove the 3.x deprecation warnings (`DIRTREE_DEP001`–`DIRTREE_DEP003`).
 
 ### Breaking (Types)
 
-Ships in 4.0.0 (see [MIGRATION.md](MIGRATION.md)):
-
+- Return `DirectoryTree | null` instead of `DirectoryTree`, and make `DirectoryTree.type` optional.
 - Export `StatsDataKey` on the `directoryTree` namespace (`dirTree.StatsDataKey`).
 - Accept `null` for `options`.
 - Type `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` as `readonly` arrays.
