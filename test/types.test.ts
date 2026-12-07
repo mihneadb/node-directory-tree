@@ -214,6 +214,11 @@ const customDirOnlyTree: dirTree.DirectoryTree<CustomFields> | null = dirTree(
 );
 const customDirOnlyId: string | undefined = customDirOnlyTree?.custom?.id;
 
+const untypedCustomTree: dirTree.DirectoryTree | null = dirTree('./test/test_data', {}, (item, _path, stats) => {
+  item.custom = { modified: stats.mtime.toISOString() };
+});
+const untypedCustom: Record<string, any> | undefined = untypedCustomTree?.custom;
+
 const readonlyExcludes = [/some_dir/, /another_dir/] as const;
 const readonlyAttrs = ['size', 'type', 'extension', 'mtime'] as const;
 const withReadonlyOptions: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
@@ -273,6 +278,7 @@ void [
   withBothNullCbs,
   customId,
   customDirOnlyId,
+  untypedCustom,
   withReadonlyOptions,
   withNullOptions,
   withNullOptionsAndCb,
