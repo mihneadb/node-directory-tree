@@ -2,7 +2,7 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
-## Unreleased
+## 3.7.1
 
 ### Internal
 
