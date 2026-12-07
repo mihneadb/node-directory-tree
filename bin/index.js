@@ -10,6 +10,7 @@ const OPTION_NAMES = new Map([
   ['--output', 'output'], ['-o', 'output'],
   ['--depth', 'depth'], ['-d', 'depth'],
   ['--attributes', 'attributes'],
+  ['--follow-symlinks', 'followSymlinks'],
   ['--pretty', 'pretty'],
   ['--help', 'help'], ['-h', 'help'],
 ]);
@@ -42,6 +43,7 @@ const USAGE = [
     '  --attributes string    Comma-separated file attributes to include. Example:',
     '                         --attributes size,type,extension. With depth,',
     '                         directories at the depth limit have size: undefined.',
+    '  --follow-symlinks      Follow symbolic links during traversal.',
     '  --pretty               Pretty-print JSON output.',
     '  -h, --help             Print this usage guide.',
   ].map((line) => line.padEnd(80)),
@@ -60,7 +62,7 @@ function parseArgs(argv) {
   }
 
   function applyFlag(name, raw, inline) {
-    const boolean = name === 'help' || name === 'pretty';
+    const boolean = name === 'help' || name === 'pretty' || name === 'followSymlinks';
     if (boolean && inline) {
       throw new Error(`Unknown value: ${raw}`);
     }
@@ -162,16 +164,25 @@ if (options.output !== undefined && !options.output) {
 }
 
 try {
-  const stats = fs.statSync(options.path);
+  const stats = options.followSymlinks ? fs.statSync(options.path) : fs.lstatSync(options.path);
+  if (stats.isSymbolicLink()) {
+    fail(`path ${JSON.stringify(options.path)} is a symbolic link; pass --follow-symlinks to follow it`);
+    return;
+  }
   if (stats.isDirectory()) {
     fs.accessSync(options.path, fs.constants.R_OK);
   }
 
-  const result = directoryTree(options.path, {
+  const treeOptions = {
     depth,
     exclude: exclude ? [exclude] : undefined,
     attributes: options.attributes ? options.attributes.split(',').map((attr) => attr.trim()) : undefined,
-  });
+  };
+  if (options.followSymlinks) {
+    treeOptions.followSymlinks = true;
+  }
+
+  const result = directoryTree(options.path, treeOptions);
 
   if (result === null) {
     fail(`unable to build tree for path ${JSON.stringify(options.path)}`);

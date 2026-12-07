@@ -47,7 +47,7 @@ describe('traversal options', () => {
     });
 
     it('keeps in-root links and skips outside files, directories, siblings and ancestors', () => {
-      const tree = dirTree(root, { stayInRoot: true, maxEntries: 5 });
+      const tree = dirTree(root, { stayInRoot: true, followSymlinks: true, maxEntries: 5 });
       expect(tree).to.not.have.property('truncated');
       expect(tree.children.map(child => child.name).sort()).to.deep.equal([
         '..inside', 'inside-link', 'inside.txt',
@@ -58,16 +58,17 @@ describe('traversal options', () => {
       expect(tree.children.find(child => child.name === 'inside.txt').isSymbolicLink).to.equal(true);
     });
 
-    it('uses the real target of a symlink root and respects followSymlinks: false', () => {
-      const options = Object.freeze({ stayInRoot: true });
+    it('uses the real target of a symlink root and respects followSymlinks default and false', () => {
+      const options = Object.freeze({ stayInRoot: true, followSymlinks: true });
       const tree = dirTree(alias, options);
       expect(tree.isSymbolicLink).to.equal(true);
       expect(tree.children.map(child => child.name).sort()).to.deep.equal([
         '..inside', 'inside-link', 'inside.txt',
       ]);
-      const noFollow = { stayInRoot: true, followSymlinks: false };
-      expect(dirTree(alias, noFollow)).to.equal(null);
-      expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
+      for (const noFollow of [{ stayInRoot: true }, { stayInRoot: true, followSymlinks: false }]) {
+        expect(dirTree(alias, noFollow)).to.equal(null);
+        expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
+      }
     });
 
     it('walks the canonical directory when the input root contains a symlink and parent component', function () {
@@ -198,7 +199,7 @@ describe('traversal options', () => {
       };
 
       try {
-        const tree = dirTree(root, { stayInRoot: true });
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
         expect(tree.children.map(child => child.name)).to.include('inside-link');
         expect(lookups[0]).to.equal(root);
         expect(lookups).to.include(path.join(realpathSync.native(root), 'inside-link'));
@@ -225,7 +226,7 @@ describe('traversal options', () => {
       try {
         const files = [];
         const directories = [];
-        const tree = dirTree(root, { stayInRoot: true, exclude: /chain[/\\]ignored\.txt$/ },
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true, exclude: /chain[/\\]ignored\.txt$/ },
           (_item, entry) => files.push(entry), (_item, entry) => directories.push(entry));
         const link = tree.children.find(child => child.name === 'chain');
         const reportedFile = path.join(chain, 'kept.txt');
@@ -250,7 +251,7 @@ describe('traversal options', () => {
       };
 
       try {
-        const tree = dirTree(root, { stayInRoot: true });
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
         expect(tree.children.map(child => child.name).sort()).to.deep.equal(['..inside', 'inside-link']);
       } finally {
         fs.realpathSync.native = realpathNative;
@@ -295,7 +296,7 @@ describe('traversal options', () => {
     path.relative = path.win32.relative;
 
     try {
-      expect(dirTree(root, { stayInRoot: true }).children).to.deep.equal([]);
+      expect(dirTree(root, { stayInRoot: true, followSymlinks: true }).children).to.deep.equal([]);
     } finally {
       path.relative = relative;
       Object.assign(fs, { lstatSync, realpathSync, statSync });

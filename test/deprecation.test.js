@@ -57,34 +57,6 @@ describe('deprecation warnings', () => {
     return result;
   }
 
-  it('emits DEP001 once when an implicit walk follows a directory symlink', function () {
-    fs.mkdirSync(path.join(root, 'target'));
-    link(this, 'target', 'alias');
-    link(this, 'missing', 'dangling');
-
-    expectWarnings(walk(`
-      const assert = require('assert');
-      assert.ok(tree(root, { followSymlinks: true }).children.find(item => item.name === 'alias'));
-      assert.ok(!tree(root, { followSymlinks: false }).children.find(item => item.name === 'alias'));
-      tree(root, { depth: 0 });
-      tree(root, { exclude: /alias$/ });
-      tree(require('path').join(root, 'target'));
-    `));
-    expectWarnings(walk(`
-      const assert = require('assert');
-      assert.deepStrictEqual(tree(root), tree(root, { followSymlinks: true }));
-      tree(root);
-    `), 'DIRTREE_DEP001');
-  });
-
-  it('emits DEP001 for a followed file symlink', function () {
-    fs.writeFileSync(path.join(root, 'file.txt'), '');
-    link(this, 'file.txt', 'alias.txt', 'file');
-
-    expectWarnings(walk("tree(root, { extensions: /\\.js$/ });"));
-    expectWarnings(walk("tree(root); tree(root);"), 'DIRTREE_DEP001');
-  });
-
   it('emits DEP002 once when an ancestor symlink is expanded', function () {
     fs.mkdirSync(path.join(root, 'sub'));
     fs.mkdirSync(path.join(root, 'target'));
@@ -111,26 +83,14 @@ describe('deprecation warnings', () => {
     }
   });
 
-  it('warns once per thread when used from a worker', function () {
-    fs.mkdirSync(path.join(root, 'target'));
-    link(this, 'target', 'alias');
-    expectWarnings(walk(`
-      const { Worker } = require('worker_threads');
-      tree(root);
-      tree(root);
-      const worker = new Worker('const tree = require(' + JSON.stringify(require.resolve('./lib/directory-tree')) + '); tree(' + JSON.stringify(root) + '); tree(' + JSON.stringify(root) + ');', { eval: true });
-      worker.on('error', error => { throw error; });
-    `), 'DIRTREE_DEP001', 'DIRTREE_DEP001');
-  });
-
   it('writes CLI warnings to stderr while preserving stdout and exit status', function () {
     const input = path.join(root, 'input');
     fs.mkdirSync(input);
     link(this, 'input', 'input/back');
     const cli = ['bin/index.js'];
     for (const [args, status, codes] of [
-      [[input], 0, ['DIRTREE_DEP001', 'DIRTREE_DEP002']],
-      [[input, '--output', input], 1, ['DIRTREE_DEP001', 'DIRTREE_DEP002']],
+      [[input, '--follow-symlinks'], 0, ['DIRTREE_DEP002']],
+      [[input, '--follow-symlinks', '--output', input], 1, ['DIRTREE_DEP002']],
     ]) {
       const shown = runNode([...cli, ...args]);
       assert.strictEqual(shown.status, status, shown.stderr);

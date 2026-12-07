@@ -100,7 +100,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
       }
     });
 
-    it('should handle default followSymlinks (undefined) with dangling and valid symlinks while only stat-ing symlinks', () => {
+    it('should handle explicit followSymlinks: true with dangling and valid symlinks while only stat-ing symlinks', () => {
       const root = makeTempDir();
       fs.writeFileSync(path.join(root, 'real.txt'), 'ok');
       fs.mkdirSync(path.join(root, 'target_dir'));
@@ -117,7 +117,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
       };
 
       try {
-        const tree = dirtree(root, { attributes: ['type'] });
+        const tree = dirtree(root, { followSymlinks: true, attributes: ['type'] });
         expect(tree).to.be.an('object');
         const names = tree.children.map((c) => c.name).sort();
         expect(names).to.deep.equal(['dir_link', 'real.txt', 'target_dir']);
@@ -329,6 +329,74 @@ describe('directoryTree lstat-first and symlink handling', () => {
       } finally {
         fs.readdirSync = origReaddirSync;
       }
+    });
+  });
+
+  describe('followSymlinks default', () => {
+    function makeSymlink(context, target, linkPath, type) {
+      try {
+        fs.symlinkSync(target, linkPath, type);
+      } catch (error) {
+        if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+          context.skip();
+        }
+        throw error;
+      }
+    }
+
+    it('skips file and directory symlinks and symlink roots by default, and follows only when followSymlinks is true', function () {
+      const base = makeTempDir();
+      const root = path.join(base, 'root');
+      const targetDir = path.join(base, 'target_dir');
+      const rootLink = path.join(base, 'root_link');
+      fs.mkdirSync(root);
+      fs.mkdirSync(targetDir);
+      fs.writeFileSync(path.join(root, 'real.txt'), 'real');
+      fs.writeFileSync(path.join(targetDir, 'inside.txt'), 'inside');
+
+      makeSymlink(this, path.join(root, 'real.txt'), path.join(root, 'file_link.txt'), 'file');
+      makeSymlink(this, targetDir, path.join(root, 'dir_link'), 'dir');
+      makeSymlink(this, root, rootLink, 'dir');
+
+      for (const opts of [
+        undefined,
+        {},
+        { followSymlinks: undefined },
+        { followSymlinks: false },
+        { followSymlinks: 1 },
+        { followSymlinks: 'true' },
+      ]) {
+        const files = [];
+        const dirs = [];
+        const tree = dirtree(
+          root,
+          opts === undefined ? { attributes: ['size', 'type'], maxEntries: 1 } : { ...opts, attributes: ['size', 'type'], maxEntries: 1 },
+          (item) => files.push(item.name),
+          (item) => dirs.push(item.name)
+        );
+        expect(tree.children.map((c) => c.name)).to.deep.equal(['real.txt']);
+        expect(tree.size).to.equal(4);
+        expect(tree).to.not.have.property('truncated');
+        expect(files).to.deep.equal(['real.txt']);
+        expect(dirs).to.deep.equal(['root']);
+        expect(dirtree(rootLink, opts)).to.equal(null);
+      }
+
+      const defaultNoOpts = dirtree(root);
+      expect(defaultNoOpts.children.map((c) => c.name)).to.deep.equal(['real.txt']);
+      expect(dirtree(rootLink)).to.equal(null);
+
+      const followed = dirtree(root, { followSymlinks: true, attributes: ['size', 'type'] });
+      expect(followed.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file_link.txt', 'real.txt']);
+      expect(followed.children.find((c) => c.name === 'file_link.txt').isSymbolicLink).to.equal(true);
+      const dirLink = followed.children.find((c) => c.name === 'dir_link');
+      expect(dirLink.isSymbolicLink).to.equal(true);
+      expect(dirLink.children.map((c) => c.name)).to.deep.equal(['inside.txt']);
+      expect(followed.size).to.equal(4 + 4 + 6);
+
+      const followedRoot = dirtree(rootLink, { followSymlinks: true, attributes: ['type'] });
+      expect(followedRoot.isSymbolicLink).to.equal(true);
+      expect(followedRoot.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file_link.txt', 'real.txt']);
     });
   });
 });

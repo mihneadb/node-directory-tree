@@ -111,6 +111,7 @@ describe('CLI (bin/index.js)', () => {
     }
     expectCliError(runCli([tmpDir, '--output=']), /--output requires/i);
     expectCliError(runCli([tmpDir, '--pretty=false']), /unknown value/i);
+    expectCliError(runCli([tmpDir, '--follow-symlinks=true']), /unknown value/i);
     expectCliError(runCli([tmpDir, '--unknown=1']), /unknown option/i);
   });
 
@@ -208,6 +209,7 @@ describe('CLI (bin/index.js)', () => {
       [tmpDir, '--path', tmpDir],
       [tmpDir, '-d', '0', '--depth=1'],
       [tmpDir, '--pretty', '--pretty'],
+      [tmpDir, '--follow-symlinks', '--follow-symlinks'],
       ['-hh'],
     ]) {
       expectCliError(runCli(args), /already set/i);
@@ -244,6 +246,7 @@ describe('CLI (bin/index.js)', () => {
       expect(res.status).to.equal(0);
       expect(res.stderr).to.equal('');
       expect(res.stdout).to.include('directory-tree <path>');
+      expect(res.stdout).to.include('--follow-symlinks');
       expect(res.stdout).to.include('-h, --help');
       expect(res.stdout).to.not.include('Folder-tree');
       expect(res.stdout).to.not.include('Used for generates');
@@ -335,5 +338,79 @@ describe('CLI (bin/index.js)', () => {
       fs.chmodSync(readOnlyDir, 0o700);
       fs.rmSync(readOnlyDir, { recursive: true, force: true });
     }
+  });
+
+  describe('symlink handling', () => {
+    let symBase;
+    let symRoot;
+    let rootLink;
+    let fileRootLink;
+
+    beforeEach(function () {
+      symBase = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-cli-sym-'));
+      symRoot = path.join(symBase, 'root');
+      const extDir = path.join(symBase, 'ext_dir');
+      rootLink = path.join(symBase, 'root_link');
+      fileRootLink = path.join(symBase, 'file_root_link.txt');
+      fs.mkdirSync(symRoot);
+      fs.mkdirSync(extDir);
+      fs.writeFileSync(path.join(symRoot, 'real.txt'), 'real');
+      fs.writeFileSync(path.join(extDir, 'ext.txt'), 'ext');
+      try {
+        fs.symlinkSync(path.join(symRoot, 'real.txt'), path.join(symRoot, 'file_link.txt'), 'file');
+        fs.symlinkSync(extDir, path.join(symRoot, 'dir_link'), 'dir');
+        fs.symlinkSync(symRoot, rootLink, 'dir');
+        fs.symlinkSync(path.join(symRoot, 'real.txt'), fileRootLink, 'file');
+      } catch (error) {
+        if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+          this.skip();
+        }
+        throw error;
+      }
+    });
+
+    afterEach(() => {
+      fs.rmSync(symBase, { recursive: true, force: true });
+    });
+
+    it('omits symlinks by default and includes them with --follow-symlinks', () => {
+      const def = runCli([symRoot]);
+      expect(def.status).to.equal(0);
+      expect(def.stderr).to.equal('');
+      expect(JSON.parse(def.stdout).children.map((c) => c.name)).to.deep.equal(['real.txt']);
+
+      const followed = runCli([symRoot, '--follow-symlinks']);
+      expect(followed.status).to.equal(0);
+      expect(followed.stderr).to.equal('');
+      const parsed = JSON.parse(followed.stdout);
+      expect(parsed.children.map((c) => c.name).sort()).to.deep.equal([
+        'dir_link', 'file_link.txt', 'real.txt',
+      ]);
+      expect(parsed.children.find((c) => c.name === 'file_link.txt').isSymbolicLink).to.equal(true);
+      const dirLink = parsed.children.find((c) => c.name === 'dir_link');
+      expect(dirLink.isSymbolicLink).to.equal(true);
+      expect(dirLink.children.map((c) => c.name)).to.deep.equal(['ext.txt']);
+    });
+
+    it('fails with a clear message naming --follow-symlinks for a symlink root without the flag and succeeds with it', () => {
+      expectCliError(runCli([rootLink]), /--follow-symlinks/);
+      expectCliError(runCli([fileRootLink]), /--follow-symlinks/);
+
+      const followedDir = runCli(['--follow-symlinks', rootLink]);
+      expect(followedDir.status).to.equal(0);
+      expect(followedDir.stderr).to.equal('');
+      const dirTree = JSON.parse(followedDir.stdout);
+      expect(dirTree.isSymbolicLink).to.equal(true);
+      expect(dirTree.children.map((c) => c.name).sort()).to.deep.equal([
+        'dir_link', 'file_link.txt', 'real.txt',
+      ]);
+
+      const followedFile = runCli([fileRootLink, '--follow-symlinks']);
+      expect(followedFile.status).to.equal(0);
+      expect(followedFile.stderr).to.equal('');
+      const fileTree = JSON.parse(followedFile.stdout);
+      expect(fileTree.isSymbolicLink).to.equal(true);
+      expect(fileTree.name).to.equal('file_root_link.txt');
+    });
   });
 });
