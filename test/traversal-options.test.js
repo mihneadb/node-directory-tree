@@ -1,6 +1,5 @@
 'use strict';
 
-const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -146,7 +145,7 @@ describe('traversal options', () => {
       }
     });
 
-    it('checks DEP002 against canonical ancestors inside realRoot without outside realpath calls', function () {
+    it('skips ancestor symlinks against canonical ancestors inside realRoot without outside realpath calls', function () {
       if (process.platform === 'win32') this.skip();
       const inside = path.join(root, '..inside');
       const sub = path.join(inside, 'sub');
@@ -161,31 +160,23 @@ describe('traversal options', () => {
       fs.symlinkSync(inside, link, 'dir');
       const input = [link, '..', '..inside'].join(path.sep);
       const realInput = fs.realpathSync.native(input);
-      const libPath = require.resolve('../lib/directory-tree');
-      const script = [
-        "Object.defineProperty(process.versions, 'node', { value: '22.0.0' });",
-        "const fs = require('fs');",
-        'const orig = fs.realpathSync.native;',
-        'const lookups = [];',
-        'fs.realpathSync.native = entry => { lookups.push(entry); return orig(entry); };',
-        'const dirTree = require(process.argv[1]);',
-        'dirTree(process.argv[2], { stayInRoot: true, followSymlinks: true, exclude: new RegExp(process.argv[3]) });',
-        'process.stdout.write(JSON.stringify(lookups));',
-      ].join(' ');
 
-      for (const [exclude, expectDep002] of [['back$', false], ['to-sub$', true]]) {
-        const result = spawnSync(process.execPath, ['-e', script, '--', libPath, input, exclude], {
-          encoding: 'utf8',
-          env: Object.assign({}, process.env, { NODE_OPTIONS: '', NODE_NO_WARNINGS: '' }),
-        });
-        expect(result.error).to.equal(undefined);
-        expect(result.status, result.stderr).to.equal(0);
-        expect(result.stderr.includes('[DIRTREE_DEP002]')).to.equal(expectDep002);
-        const lookups = JSON.parse(result.stdout);
+      const origNative = fs.realpathSync.native;
+      const lookups = [];
+      fs.realpathSync.native = entry => {
+        lookups.push(entry);
+        return origNative(entry);
+      };
+
+      try {
+        const tree = dirTree(input, { stayInRoot: true, followSymlinks: true });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['kept.txt', 'sub', 'to-sub']);
         expect(lookups[0]).to.equal(input);
         for (const entry of lookups.slice(1)) {
           expect(entry.startsWith(realInput + path.sep)).to.equal(true);
         }
+      } finally {
+        fs.realpathSync.native = origNative;
       }
     });
 

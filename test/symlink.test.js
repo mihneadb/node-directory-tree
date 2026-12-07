@@ -152,13 +152,18 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(options).to.deep.equal(expectedBefore);
     });
 
-    it('should stop symlink loops across distinct symlinks to the same ancestor (a/b1, a/b2 -> ..)', () => {
+    it('should skip distinct symlinks to an ancestor (a/b1, a/b2 -> ..) and break mutual sibling cycles', () => {
       const root = makeTempDir();
       const dirA = path.join(root, 'a');
+      const dirB = path.join(root, 'b');
       fs.mkdirSync(dirA);
+      fs.mkdirSync(dirB);
       fs.writeFileSync(path.join(dirA, 'file.txt'), 'content');
+      fs.writeFileSync(path.join(dirB, 'b.txt'), 'b');
       fs.symlinkSync('..', path.join(dirA, 'b1'));
       fs.symlinkSync('..', path.join(dirA, 'b2'));
+      fs.symlinkSync(dirB, path.join(dirA, 'to_b'));
+      fs.symlinkSync(dirA, path.join(dirB, 'to_a'));
 
       const origReaddirSync = fs.readdirSync;
       let readdirCalls = 0;
@@ -174,16 +179,16 @@ describe('directoryTree lstat-first and symlink handling', () => {
       try {
         const tree = dirtree(root, { followSymlinks: true, attributes: ['type'] });
         expect(tree).to.be.an('object');
-        expect(readdirCalls).to.equal(6);
+        expect(readdirCalls).to.equal(5);
         const nodeA = tree.children.find((c) => c.name === 'a');
-        const nodeB1 = nodeA.children.find((c) => c.name === 'b1');
-        const nodeB2 = nodeA.children.find((c) => c.name === 'b2');
-        expect(nodeB1.isSymbolicLink).to.equal(true);
-        expect(nodeB2.isSymbolicLink).to.equal(true);
-        const nestedA1 = nodeB1.children.find((c) => c.name === 'a');
-        const nestedA2 = nodeB2.children.find((c) => c.name === 'a');
-        expect(nestedA1.children.map((c) => c.name)).to.deep.equal(['file.txt']);
-        expect(nestedA2.children.map((c) => c.name)).to.deep.equal(['file.txt']);
+        expect(nodeA.children.map((c) => c.name).sort()).to.deep.equal(['file.txt', 'to_b']);
+        const toB = nodeA.children.find((c) => c.name === 'to_b');
+        expect(toB.isSymbolicLink).to.equal(true);
+        expect(toB.children.map((c) => c.name)).to.deep.equal(['b.txt']);
+        const nodeB = tree.children.find((c) => c.name === 'b');
+        const toA = nodeB.children.find((c) => c.name === 'to_a');
+        expect(toA.isSymbolicLink).to.equal(true);
+        expect(toA.children.map((c) => c.name)).to.deep.equal(['file.txt']);
       } finally {
         fs.readdirSync = origReaddirSync;
       }
@@ -304,9 +309,11 @@ describe('directoryTree lstat-first and symlink handling', () => {
 
     it('should expand 50 sibling symlinks to the same dir with bounded readdirSync calls (no O(N^2) blowup)', () => {
       const root = makeTempDir();
-      fs.writeFileSync(path.join(root, 'file.txt'), 'data');
+      const target = path.join(root, 'target');
+      fs.mkdirSync(target);
+      fs.writeFileSync(path.join(target, 'file.txt'), 'data');
       for (let i = 0; i < 50; i++) {
-        fs.symlinkSync('.', path.join(root, `link_${String(i).padStart(2, '0')}`));
+        fs.symlinkSync(target, path.join(root, `link_${String(i).padStart(2, '0')}`));
       }
 
       const origReaddirSync = fs.readdirSync;
@@ -319,7 +326,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
 
       try {
         const tree = dirtree(root, { followSymlinks: true });
-        expect(readdirCalls).to.equal(51);
+        expect(readdirCalls).to.equal(52);
         const linkChildren = tree.children.filter((c) => c.name.startsWith('link_'));
         expect(linkChildren).to.have.lengthOf(50);
         for (const child of linkChildren) {
@@ -332,7 +339,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
     });
   });
 
-  describe('followSymlinks default', () => {
+  describe('followSymlinks default and ancestor skipping', () => {
     function makeSymlink(context, target, linkPath, type) {
       try {
         fs.symlinkSync(target, linkPath, type);
@@ -397,6 +404,139 @@ describe('directoryTree lstat-first and symlink handling', () => {
       const followedRoot = dirtree(rootLink, { followSymlinks: true, attributes: ['type'] });
       expect(followedRoot.isSymbolicLink).to.equal(true);
       expect(followedRoot.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file_link.txt', 'real.txt']);
+    });
+
+    it('skips symlinks to root and ancestor directories at any depth without consuming maxEntries, size, or callbacks', function () {
+      const base = makeTempDir();
+      const root = path.join(base, 'root');
+      const sub = path.join(root, 'sub');
+      const sibling = path.join(root, 'sibling');
+      fs.mkdirSync(root);
+      fs.mkdirSync(sub);
+      fs.mkdirSync(sibling);
+      fs.writeFileSync(path.join(root, 'root.txt'), 'root');
+      fs.writeFileSync(path.join(sub, 'sub.txt'), 'sub');
+      fs.writeFileSync(path.join(sibling, 'sib.txt'), 'sib!');
+
+      makeSymlink(this, root, path.join(root, 'to_root'), 'dir');
+      makeSymlink(this, base, path.join(root, 'to_parent'), 'dir');
+      makeSymlink(this, root, path.join(sub, 'to_root'), 'dir');
+      makeSymlink(this, sub, path.join(sub, 'to_self'), 'dir');
+      makeSymlink(this, sibling, path.join(sub, 'to_sibling'), 'dir');
+
+      const files = [];
+      const dirs = [];
+      const tree = dirtree(
+        root,
+        { followSymlinks: true, attributes: ['size', 'type'], maxEntries: 7 },
+        (item) => files.push(item.name),
+        (item) => dirs.push(item.name)
+      );
+      expect(tree).to.not.have.property('truncated');
+      expect(tree.children.map((c) => c.name).sort()).to.deep.equal(['root.txt', 'sibling', 'sub']);
+      const subNode = tree.children.find((c) => c.name === 'sub');
+      expect(subNode.children.map((c) => c.name).sort()).to.deep.equal(['sub.txt', 'to_sibling']);
+      const toSibling = subNode.children.find((c) => c.name === 'to_sibling');
+      expect(toSibling.isSymbolicLink).to.equal(true);
+      expect(toSibling.children.map((c) => c.name)).to.deep.equal(['sib.txt']);
+      expect(tree.size).to.equal(4 + 3 + 4 + 4);
+      expect(dirs).to.not.include('to_root');
+      expect(dirs).to.not.include('to_parent');
+      expect(dirs).to.not.include('to_self');
+      expect(dirs).to.include('to_sibling');
+      expect(files.slice().sort()).to.deep.equal(['root.txt', 'sib.txt', 'sib.txt', 'sub.txt']);
+
+      const shallow = dirtree(root, { followSymlinks: true, depth: 1, attributes: ['size', 'type'] });
+      expect(shallow.children.map((c) => c.name).sort()).to.deep.equal(['root.txt', 'sibling', 'sub']);
+
+      const depth2 = dirtree(root, { followSymlinks: true, depth: 2, attributes: ['type'] });
+      const depth2Sub = depth2.children.find((c) => c.name === 'sub');
+      expect(depth2Sub.children.map((c) => c.name).sort()).to.deep.equal(['sub.txt', 'to_sibling']);
+
+      const depthSizeDir = path.join(base, 'depth_size');
+      fs.mkdirSync(depthSizeDir);
+      fs.writeFileSync(path.join(depthSizeDir, 'only.txt'), '12345');
+      makeSymlink(this, depthSizeDir, path.join(depthSizeDir, 'back'), 'dir');
+      const depthSizeTree = dirtree(depthSizeDir, {
+        followSymlinks: true,
+        depth: 1,
+        maxEntries: 1,
+        attributes: ['size'],
+      });
+      expect(depthSizeTree.children.map((c) => c.name)).to.deep.equal(['only.txt']);
+      expect(depthSizeTree.size).to.equal(5);
+      expect(depthSizeTree).to.not.have.property('truncated');
+
+      const rootSelf = dirtree(path.join(root, 'to_root'), { followSymlinks: true, attributes: ['type'] });
+      expect(rootSelf).to.be.an('object');
+      expect(rootSelf.isSymbolicLink).to.equal(true);
+      expect(rootSelf.children.map((c) => c.name).sort()).to.deep.equal(['root.txt', 'sibling', 'sub']);
+    });
+
+    it('keeps ancestor checks lazy without extra stat/realpath calls on non-symlink entries or file symlinks', function () {
+      const root = makeTempDir();
+      const sub = path.join(root, 'sub');
+      fs.mkdirSync(sub);
+      fs.writeFileSync(path.join(root, 'a.txt'), 'aaa');
+      fs.writeFileSync(path.join(root, 'b.txt'), 'bbb');
+      fs.writeFileSync(path.join(sub, 'c.txt'), 'ccc');
+      fs.writeFileSync(path.join(sub, 'd.txt'), 'ddd');
+
+      const origLstat = fs.lstatSync;
+      const origStat = fs.statSync;
+      const origRealpath = fs.realpathSync;
+      const origNative = fs.realpathSync.native;
+      let lstatCalls = 0;
+      let statCalls = 0;
+      let realpathCalls = 0;
+      let realpathNativeCalls = 0;
+
+      fs.lstatSync = function (...args) {
+        lstatCalls++;
+        return origLstat.apply(this, args);
+      };
+      fs.statSync = function (...args) {
+        statCalls++;
+        return origStat.apply(this, args);
+      };
+      fs.realpathSync = Object.assign(function (...args) {
+        realpathCalls++;
+        return origRealpath.apply(this, args);
+      }, {
+        native(...args) {
+          realpathNativeCalls++;
+          return origNative.apply(this, args);
+        },
+      });
+
+      try {
+        const fast = dirtree(root, { followSymlinks: true, attributes: ['type', 'extension'] });
+        expect(fast.children.map((c) => c.name).sort()).to.deep.equal(['a.txt', 'b.txt', 'sub']);
+        expect(statCalls).to.equal(0);
+        expect(realpathCalls).to.equal(0);
+        expect(realpathNativeCalls).to.equal(0);
+        expect(lstatCalls).to.equal(3);
+
+        lstatCalls = 0;
+        const sized = dirtree(root, { followSymlinks: true, attributes: ['size', 'type'] });
+        expect(sized.size).to.equal(12);
+        expect(statCalls).to.equal(0);
+        expect(realpathCalls).to.equal(0);
+        expect(realpathNativeCalls).to.equal(0);
+        expect(lstatCalls).to.equal(6);
+
+        makeSymlink(this, path.join(root, 'a.txt'), path.join(root, 'link.txt'), 'file');
+        statCalls = 0;
+        const withFileLink = dirtree(root, { followSymlinks: true });
+        expect(withFileLink.children.map((c) => c.name).sort()).to.deep.equal(['a.txt', 'b.txt', 'link.txt', 'sub']);
+        expect(statCalls).to.equal(1);
+        expect(realpathCalls).to.equal(0);
+        expect(realpathNativeCalls).to.equal(0);
+      } finally {
+        fs.lstatSync = origLstat;
+        fs.statSync = origStat;
+        fs.realpathSync = origRealpath;
+      }
     });
   });
 });

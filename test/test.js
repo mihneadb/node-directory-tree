@@ -13,7 +13,6 @@ const testTreeFirstDepth = require('./depth/fixtureFirstDepth.js');
 const testTreeSecondDepth = require('./depth/fixtureSecondDepth.js');
 const excludeTree = require('./fixtureExclude');
 const excludeTree2 = require('./fixtureMultipleExclude');
-const symlinkTree = require('./fixtureSymlink');
 
 
 describe('directoryTree', () => {
@@ -107,10 +106,48 @@ describe('directoryTree', () => {
     expect(tree).to.deep.equal(excludeTree2);
   });
 
-  it('should follow symlinks', () => {
-    const tree = dirtree('./test/test_data', {normalizePath: true, followSymlinks: true, attributes: ['size','type','extension'] });
-    expect(tree).to.deep.equal(symlinkTree);
-  })
+  it('should follow non-ancestor symlinks and skip root-pointing symlinks when followSymlinks is true', function () {
+    const fixtureTree = dirtree('./test/test_data', {
+      normalizePath: true,
+      followSymlinks: true,
+      attributes: ['size', 'type', 'extension'],
+    });
+    expect(fixtureTree).to.deep.equal(testTree);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-follow-'));
+    try {
+      const root = path.join(tmpDir, 'root');
+      const targetDir = path.join(tmpDir, 'target_dir');
+      fs.mkdirSync(root);
+      fs.mkdirSync(targetDir);
+      fs.writeFileSync(path.join(root, 'file.txt'), 'hello');
+      fs.writeFileSync(path.join(targetDir, 'nested.txt'), 'world!');
+      try {
+        fs.symlinkSync(path.join(root, 'file.txt'), path.join(root, 'file_link.txt'), 'file');
+        fs.symlinkSync(targetDir, path.join(root, 'dir_link'), 'dir');
+      } catch (error) {
+        if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) {
+          this.skip();
+        }
+        throw error;
+      }
+
+      const tree = dirtree(root, {
+        normalizePath: true,
+        followSymlinks: true,
+        attributes: ['size', 'type', 'extension'],
+      });
+      expect(tree.children.map((c) => c.name).sort()).to.deep.equal(['dir_link', 'file.txt', 'file_link.txt']);
+      const fileLink = tree.children.find((c) => c.name === 'file_link.txt');
+      expect(fileLink).to.include({ isSymbolicLink: true, type: 'file', extension: '.txt', size: 5 });
+      const dirLink = tree.children.find((c) => c.name === 'dir_link');
+      expect(dirLink).to.include({ isSymbolicLink: true, type: 'directory', size: 6 });
+      expect(dirLink.children.map((c) => c.name)).to.deep.equal(['nested.txt']);
+      expect(tree.size).to.equal(16);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 
   it('should respect "depth = 0" argument', () => {
     const tree = dirtree('./test/test_data', {depth: 0, normalizePath: true, followSymlinks: false, attributes: ['type','extension'] });

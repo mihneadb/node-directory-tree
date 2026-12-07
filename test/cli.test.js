@@ -13,7 +13,7 @@ const isRootOrWindows =
   (typeof process.getuid === 'function' && process.getuid() === 0);
 
 function runCli(args, cwd = repoRoot) {
-  return spawnSync(process.execPath, ['--no-deprecation', cliBin, ...args], {
+  return spawnSync(process.execPath, [cliBin, ...args], {
     cwd,
     encoding: 'utf8',
   });
