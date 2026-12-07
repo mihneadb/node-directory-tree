@@ -19,4 +19,4 @@
 
 ## Releasing
 
-The owner runs the Publish to npm workflow with a bare tag such as `3.7.0` that matches `package.json`. The default dry run uses no OIDC. Publishing requires `confirm_publish`. The `npm-publish` environment requires approval once the owner adds required reviewers. Agents never publish.
+The owner runs the Publish to npm workflow with a bare tag such as `3.7.0` that matches `package.json`. The `verify` job runs `npm ci`, `npm run verify`, and a dry-run publish with `contents: read` (no OIDC). Publishing requires `confirm_publish` and runs in a separate `publish` job (`needs: verify`) with `id-token: write` and `--ignore-scripts`; prerelease tags containing `-` publish under the `next` dist-tag. The `npm-publish` environment requires approval once the owner adds required reviewers. Agents never publish.
