@@ -9,6 +9,13 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 - Publish workflow: drop `registry-url` from `setup-node` so failed OIDC auth reports `ENEEDAUTH`, and assign `git rev-parse HEAD` before writing `GITHUB_OUTPUT`.
 - Docs: clarify deprecation warning scope and `--throw-deprecation` behavior in `MIGRATION.md`, and note deprecation warnings on stderr in `README.md`.
 
+## 3.8.0
+
+### Added
+
+- `stayInRoot` skips followed symlinks whose targets are outside the root.
+- `maxEntries` caps the entries below the root and marks a partial tree with `truncated: true`.
+
 ## 3.7.2
 
 ### Fixed

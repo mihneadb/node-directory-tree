@@ -176,10 +176,12 @@ describe('CLI (bin/index.js)', () => {
       expect(byPath.stderr).to.equal('');
       expect(JSON.parse(byPath.stdout).name).to.equal('-foo');
 
-      for (const pattern of ['-hp', '-f', '--foo']) {
+      // (?!) never matches, so the random temp dir name cannot be excluded by accident.
+      for (const pattern of ['-hp(?!)', '-f(?!)', '--foo(?!)']) {
         const res = runCli([tmpDir, '-e', pattern]);
         expect(res.status).to.equal(0);
         expect(res.stderr).to.equal('');
+        expect(JSON.parse(res.stdout).name).to.equal(path.basename(tmpDir));
       }
     } finally {
       fs.rmSync(dashedDir, { recursive: true, force: true });

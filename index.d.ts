@@ -27,6 +27,7 @@ declare namespace directoryTree {
     children?: DirectoryTree<C>[];
     extension?: string;
     isSymbolicLink?: boolean;
+    truncated?: boolean;
     custom?: C;
   }
 
@@ -37,6 +38,8 @@ declare namespace directoryTree {
     extensions?: RegExp;
     /** Defaults to true in 3.x and false in 4.0.0. */
     followSymlinks?: boolean;
+    stayInRoot?: boolean;
+    maxEntries?: number;
     depth?: number;
   }
 
