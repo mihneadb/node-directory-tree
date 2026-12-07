@@ -254,7 +254,7 @@ describe('traversal options', () => {
       let wrapped = false;
 
       try {
-        const tree = dirTree(root, { stayInRoot: true }, () => {
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true }, () => {
           if (!wrapped) {
             wrapped = true;
             fs.realpathSync = (...args) => realpathSync(...args);
