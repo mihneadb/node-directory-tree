@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## Unreleased
+
+### Changed
+
+- Use directory entry types when stat metadata is unnecessary. Node 10.0–10.9 use plain directory reads. In the bundled benchmark (Node 26, 15 runs), median time fell from 96 to 11 ms (wide), 69 to 19 ms (balanced), 68 to 21 ms (extensions), and 52 to 16 ms (exclude). Peak RSS growth fell by 42%, 67%, 42%, and 47% in those runs, respectively. It also fell by 67% in the depth run. A regular file removed after `readdir` may still appear when its `lstat` is skipped.
+
 ## 3.8.1
 
 ### Internal
