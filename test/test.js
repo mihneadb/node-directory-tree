@@ -747,4 +747,94 @@ describe('directoryTree', () => {
     });
   });
 
+  describe('withFileTypes traversal', () => {
+    let tmpDir;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-dirent-'));
+      fs.writeFileSync(path.join(tmpDir, 'a.txt'), 'a');
+      fs.writeFileSync(path.join(tmpDir, 'unknown.txt'), 'u');
+      fs.mkdirSync(path.join(tmpDir, 'sub'));
+      fs.writeFileSync(path.join(tmpDir, 'sub', 'b.txt'), 'b');
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('skips child lstatSync for regular entries and falls back on unknown dirent types', () => {
+      const origLstat = fs.lstatSync;
+      const origReaddir = fs.readdirSync;
+      let lstatPaths = [];
+
+      fs.lstatSync = function (p, ...args) {
+        lstatPaths.push(p);
+        return origLstat.call(this, p, ...args);
+      };
+
+      let baseline;
+      try {
+        baseline = dirtree(tmpDir, { attributes: ['type', 'extension'] });
+        expect(lstatPaths).to.deep.equal([tmpDir]);
+
+        lstatPaths = [];
+        fs.readdirSync = function (p, opts) {
+          const entries = origReaddir.call(this, p, opts);
+          if (opts && opts.withFileTypes && p === tmpDir) {
+            return entries.map((entry) => entry.name === 'unknown.txt'
+              ? { name: entry.name, isFile: () => false, isDirectory: () => false, isSymbolicLink: () => false }
+              : entry);
+          }
+          return entries;
+        };
+
+        const withUnknown = dirtree(tmpDir, { attributes: ['type', 'extension'] });
+        expect(withUnknown).to.deep.equal(baseline);
+        expect(lstatPaths).to.deep.equal([tmpDir, path.join(tmpDir, 'unknown.txt')]);
+      } finally {
+        fs.lstatSync = origLstat;
+        fs.readdirSync = origReaddir;
+      }
+    });
+
+    it('falls back to string readdirSync when withFileTypes is unavailable', () => {
+      const expected = dirtree(tmpDir, { attributes: ['type', 'extension'] });
+      const origDirent = fs.Dirent;
+      const origReaddir = fs.readdirSync;
+      const origLstat = fs.lstatSync;
+      const libPath = require.resolve('../lib/directory-tree');
+      const cached = require.cache[libPath];
+      let sawWithFileTypes = false;
+      let lstatCount = 0;
+
+      try {
+        fs.Dirent = undefined;
+        delete require.cache[libPath];
+        const fallbackDirtree = require('../lib/directory-tree');
+
+        fs.readdirSync = function (p, opts) {
+          if (opts && opts.withFileTypes) sawWithFileTypes = true;
+          return origReaddir.call(this, p);
+        };
+        fs.lstatSync = function (...args) {
+          lstatCount++;
+          return origLstat.apply(this, args);
+        };
+
+        const withoutDirent = fallbackDirtree(tmpDir, { attributes: ['type', 'extension'] });
+        expect(sawWithFileTypes).to.equal(false);
+        expect(lstatCount).to.equal(5);
+        expect(withoutDirent).to.deep.equal(expected);
+
+        const stringReturn = dirtree(tmpDir, { attributes: ['type', 'extension'] });
+        expect(stringReturn).to.deep.equal(expected);
+      } finally {
+        fs.Dirent = origDirent;
+        fs.readdirSync = origReaddir;
+        fs.lstatSync = origLstat;
+        require.cache[libPath] = cached;
+      }
+    });
+  });
+
 });
