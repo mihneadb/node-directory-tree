@@ -9,6 +9,19 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 - `stayInRoot` skips followed symlinks whose targets are outside the root.
 - `maxEntries` caps the entries below the root and marks a partial tree with `truncated: true`.
 
+## 3.7.2
+
+### Fixed
+
+- CLI: take inline `--flag=value` values whole instead of truncating at newlines.
+- CLI: reject trailing junk in long-option tokens (such as `--pretty foo` and `--help trailing`).
+- CLI: take dash-prefixed values for pending options (such as `-e -foo` and `-p -foo`) without short-flag cluster splitting.
+- CLI: trim whitespace around comma-separated `--attributes` items.
+
+### Internal
+
+- Harden the npm publish workflow: separate `verify` from the OIDC `publish` job, publish with `--ignore-scripts`, tag prereleases (`-`) as `next`, and set top-level `permissions: {}` and job timeouts.
+
 ## 3.7.1
 
 ### Internal

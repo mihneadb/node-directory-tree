@@ -19,15 +19,19 @@ on:
         default: false
         type: boolean
 
+permissions: {}
+
 concurrency:
   group: npm-publish
 
 jobs:
-  dry-run:
-    if: ${{ !inputs.confirm_publish }}
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      sha: ${{ steps.tag.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +42,7 @@ jobs:
           node-version: 'lts/*'
           registry-url: https://registry.npmjs.org
       - name: Verify release tag
+        id: tag
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -46,13 +51,23 @@ jobs:
             echo "Tag must match package.json version ($version)." >&2
             exit 1
           fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run verify
-      - run: npm publish --dry-run
+      - name: Dry-run publish
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in
+            *-*) npm publish --dry-run --ignore-scripts --tag next ;;
+            *) npm publish --dry-run --ignore-scripts ;;
+          esac
 
   publish:
+    needs: verify
     if: ${{ inputs.confirm_publish && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: npm-publish
     permissions:
       contents: read
@@ -60,21 +75,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ needs.verify.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 'lts/*'
           registry-url: https://registry.npmjs.org
-      - name: Verify release tag
+      - name: Publish to npm
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          version=$(node -p 'require("./package.json").version')
-          if [ "$TAG" != "$version" ]; then
-            echo "Tag must match package.json version ($version)." >&2
-            exit 1
-          fi
-      - run: npm ci
-      - run: npm run verify
-      - run: npm publish --provenance --access public
+          case "$TAG" in
+            *-*) npm publish --provenance --access public --ignore-scripts --tag next ;;
+            *) npm publish --provenance --access public --ignore-scripts ;;
+          esac
