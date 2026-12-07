@@ -66,6 +66,11 @@ if (basic) {
   ];
 }
 
+const treeWithoutType: dirTree.DirectoryTree = {
+  path: './test/test_data',
+  name: 'test_data',
+};
+
 const withOptions: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
   normalizePath: true,
   exclude: /some_dir/,
@@ -267,6 +272,7 @@ void [
   nullableBasic,
   nonNullBasic,
   optionalChildren,
+  treeWithoutType,
   withOptions,
   confinedTree,
   truncated,
