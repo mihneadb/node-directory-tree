@@ -249,17 +249,33 @@ describe('directoryTree.async', () => {
     }
   });
 
-  it('snapshots options at invocation so mutating options.attributes mid-walk stays consistent', async () => {
-    const opts = { attributes: ['type'] };
+  it('returns null and invokes onError for an empty path, matching sync behavior', async () => {
+    const syncErrors = [];
+    const asyncErrors = [];
+    const syncRes = dirtree('', { onError: (err, p) => syncErrors.push({ code: err.code, path: p }) });
+    const asyncRes = await dirtree.async('', { onError: (err, p) => asyncErrors.push({ code: err.code, path: p }) });
+
+    expect(syncRes).to.equal(null);
+    expect(asyncRes).to.equal(null);
+    expect(asyncErrors).to.deep.equal(syncErrors);
+    expect(asyncErrors).to.deep.equal([{ code: 'ENOENT', path: '' }]);
+  });
+
+  it('snapshots options at invocation so mutating options.attributes in place stays consistent', async () => {
+    const attrs = ['type'];
+    const opts = { attributes: attrs };
     const pending = dirtree.async(tmpDir, opts);
-    opts.attributes = ['mode'];
+    attrs.push('mode');
+    opts.attributes = ['size'];
     const tree = await pending;
 
     expect(tree.type).to.equal('directory');
     expect(tree.mode).to.equal(undefined);
+    expect(tree.size).to.equal(undefined);
     const fileA = tree.children.find(c => c.name === 'a.txt');
     expect(fileA.type).to.equal('file');
     expect(fileA.mode).to.equal(undefined);
+    expect(fileA.size).to.equal(undefined);
   });
 
   it('rejects with TypeError for invalid options', async () => {
