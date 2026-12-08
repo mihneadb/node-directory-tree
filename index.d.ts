@@ -36,7 +36,7 @@ declare namespace directoryTree {
     exclude?: RegExp | readonly RegExp[];
     attributes?: readonly (StatsDataKey | "type" | "extension")[];
     extensions?: RegExp;
-    /** Defaults to true in 3.x and false in 4.0.0. */
+    /** Defaults to false. */
     followSymlinks?: boolean;
     stayInRoot?: boolean;
     maxEntries?: number;

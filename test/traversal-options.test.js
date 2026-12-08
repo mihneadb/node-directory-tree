@@ -1,6 +1,5 @@
 'use strict';
 
-const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -47,7 +46,7 @@ describe('traversal options', () => {
     });
 
     it('keeps in-root links and skips outside files, directories, siblings and ancestors', () => {
-      const tree = dirTree(root, { stayInRoot: true, maxEntries: 5 });
+      const tree = dirTree(root, { stayInRoot: true, followSymlinks: true, maxEntries: 5 });
       expect(tree).to.not.have.property('truncated');
       expect(tree.children.map(child => child.name).sort()).to.deep.equal([
         '..inside', 'inside-link', 'inside.txt',
@@ -58,16 +57,21 @@ describe('traversal options', () => {
       expect(tree.children.find(child => child.name === 'inside.txt').isSymbolicLink).to.equal(true);
     });
 
-    it('uses the real target of a symlink root and respects followSymlinks: false', () => {
-      const options = Object.freeze({ stayInRoot: true });
-      const tree = dirTree(alias, options);
-      expect(tree.isSymbolicLink).to.equal(true);
-      expect(tree.children.map(child => child.name).sort()).to.deep.equal([
-        '..inside', 'inside-link', 'inside.txt',
-      ]);
-      const noFollow = { stayInRoot: true, followSymlinks: false };
-      expect(dirTree(alias, noFollow)).to.equal(null);
-      expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
+    it('uses the real target of a symlink root and respects followSymlinks default and false', () => {
+      const options = Object.freeze({ stayInRoot: true, followSymlinks: true });
+      for (const target of [alias, alias + path.sep]) {
+        const tree = dirTree(target, options);
+        expect(tree.path).to.equal(target);
+        expect(tree.isSymbolicLink).to.equal(true);
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal([
+          '..inside', 'inside-link', 'inside.txt',
+        ]);
+      }
+      for (const noFollow of [{ stayInRoot: true }, { stayInRoot: true, followSymlinks: false }]) {
+        expect(dirTree(alias, noFollow)).to.equal(null);
+        expect(dirTree(alias + path.sep, noFollow)).to.equal(null);
+        expect(dirTree(root, noFollow).children.map(child => child.name)).to.deep.equal(['..inside']);
+      }
     });
 
     it('walks the canonical directory when the input root contains a symlink and parent component', function () {
@@ -103,9 +107,9 @@ describe('traversal options', () => {
           };
         }
         fs.realpathSync = Object.assign((...args) => originals.realpathSync(...args), {
-          native: entry => {
+          native: (entry, ...args) => {
             calls.realpath.push(entry);
-            return originals.realpathSync.native(entry);
+            return originals.realpathSync.native(entry, ...args);
           },
         });
 
@@ -145,46 +149,46 @@ describe('traversal options', () => {
       }
     });
 
-    it('checks DEP002 against canonical ancestors inside realRoot without outside realpath calls', function () {
-      if (process.platform === 'win32') this.skip();
+    it('skips ancestor symlinks against canonical ancestors inside realRoot without outside realpath calls', function () {
       const inside = path.join(root, '..inside');
       const sub = path.join(inside, 'sub');
-      const decoy = path.join(temp, '..inside');
-      fs.mkdirSync(sub);
-      fs.mkdirSync(decoy);
+      const leaf = path.join(sub, 'leaf');
+      fs.mkdirSync(leaf, { recursive: true });
       fs.symlinkSync(sub, path.join(inside, 'to-sub'), 'dir');
-      fs.symlinkSync(inside, path.join(inside, 'back'), 'dir');
-      fs.symlinkSync(decoy, path.join(decoy, 'to-sub'), 'dir');
+      fs.symlinkSync(sub, path.join(leaf, 'back'), 'dir');
 
       const link = path.join(temp, 'nested-link');
       fs.symlinkSync(inside, link, 'dir');
-      const input = [link, '..', '..inside'].join(path.sep);
+      let input = link;
+      if (process.platform !== 'win32') {
+        const decoy = path.join(temp, '..inside');
+        fs.mkdirSync(decoy);
+        fs.symlinkSync(decoy, path.join(decoy, 'to-sub'), 'dir');
+        input = [link, '..', '..inside'].join(path.sep);
+      }
       const realInput = fs.realpathSync.native(input);
-      const libPath = require.resolve('../lib/directory-tree');
-      const script = [
-        "Object.defineProperty(process.versions, 'node', { value: '22.0.0' });",
-        "const fs = require('fs');",
-        'const orig = fs.realpathSync.native;',
-        'const lookups = [];',
-        'fs.realpathSync.native = entry => { lookups.push(entry); return orig(entry); };',
-        'const dirTree = require(process.argv[1]);',
-        'dirTree(process.argv[2], { stayInRoot: true, followSymlinks: true, exclude: new RegExp(process.argv[3]) });',
-        'process.stdout.write(JSON.stringify(lookups));',
-      ].join(' ');
 
-      for (const [exclude, expectDep002] of [['back$', false], ['to-sub$', true]]) {
-        const result = spawnSync(process.execPath, ['-e', script, '--', libPath, input, exclude], {
-          encoding: 'utf8',
-          env: Object.assign({}, process.env, { NODE_OPTIONS: '', NODE_NO_WARNINGS: '' }),
-        });
-        expect(result.error).to.equal(undefined);
-        expect(result.status, result.stderr).to.equal(0);
-        expect(result.stderr.includes('[DIRTREE_DEP002]')).to.equal(expectDep002);
-        const lookups = JSON.parse(result.stdout);
+      const origNative = fs.realpathSync.native;
+      const lookups = [];
+      fs.realpathSync.native = (entry, ...args) => {
+        lookups.push(entry);
+        return origNative(entry, ...args);
+      };
+
+      try {
+        const tree = dirTree(input, { stayInRoot: true, followSymlinks: true });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['kept.txt', 'sub', 'to-sub']);
+        for (const branchName of ['sub', 'to-sub']) {
+          const branch = tree.children.find(child => child.name === branchName);
+          expect(branch.children.map(child => child.name)).to.deep.equal(['leaf']);
+          expect(branch.children[0].children).to.deep.equal([]);
+        }
         expect(lookups[0]).to.equal(input);
         for (const entry of lookups.slice(1)) {
           expect(entry.startsWith(realInput + path.sep)).to.equal(true);
         }
+      } finally {
+        fs.realpathSync.native = origNative;
       }
     });
 
@@ -192,18 +196,43 @@ describe('traversal options', () => {
       const realpathSync = fs.realpathSync;
       const lookups = [];
       fs.realpathSync = () => { throw new Error('expected native realpath'); };
-      fs.realpathSync.native = entry => {
+      fs.realpathSync.native = (entry, ...args) => {
         lookups.push(entry);
-        return realpathSync.native(entry);
+        return realpathSync.native(entry, ...args);
       };
 
       try {
-        const tree = dirTree(root, { stayInRoot: true });
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
         expect(tree.children.map(child => child.name)).to.include('inside-link');
         expect(lookups[0]).to.equal(root);
         expect(lookups).to.include(path.join(realpathSync.native(root), 'inside-link'));
       } finally {
         fs.realpathSync = realpathSync;
+      }
+    });
+
+    it('avoids Buffer-encoding realpath and readdir calls on ordinary trees', () => {
+      const origReaddir = fs.readdirSync;
+      const origNative = fs.realpathSync.native;
+      const bufferCalls = [];
+      fs.readdirSync = (entry, opts) => {
+        if (Buffer.isBuffer(entry) || (opts && opts.encoding === 'buffer')) bufferCalls.push(['readdir', entry, opts]);
+        return origReaddir(entry, opts);
+      };
+      fs.realpathSync.native = (entry, opts) => {
+        if (Buffer.isBuffer(entry) || (opts && opts.encoding === 'buffer')) bufferCalls.push(['realpath', entry, opts]);
+        return origNative(entry, opts);
+      };
+
+      try {
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal([
+          '..inside', 'inside-link', 'inside.txt',
+        ]);
+        expect(bufferCalls).to.deep.equal([]);
+      } finally {
+        fs.readdirSync = origReaddir;
+        fs.realpathSync.native = origNative;
       }
     });
 
@@ -225,7 +254,7 @@ describe('traversal options', () => {
       try {
         const files = [];
         const directories = [];
-        const tree = dirTree(root, { stayInRoot: true, exclude: /chain[/\\]ignored\.txt$/ },
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true, exclude: /chain[/\\]ignored\.txt$/ },
           (_item, entry) => files.push(entry), (_item, entry) => directories.push(entry));
         const link = tree.children.find(child => child.name === 'chain');
         const reportedFile = path.join(chain, 'kept.txt');
@@ -250,7 +279,7 @@ describe('traversal options', () => {
       };
 
       try {
-        const tree = dirTree(root, { stayInRoot: true });
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
         expect(tree.children.map(child => child.name).sort()).to.deep.equal(['..inside', 'inside-link']);
       } finally {
         fs.realpathSync.native = realpathNative;
@@ -262,7 +291,7 @@ describe('traversal options', () => {
       let wrapped = false;
 
       try {
-        const tree = dirTree(root, { stayInRoot: true }, () => {
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true }, () => {
           if (!wrapped) {
             wrapped = true;
             fs.realpathSync = (...args) => realpathSync(...args);
@@ -295,7 +324,7 @@ describe('traversal options', () => {
     path.relative = path.win32.relative;
 
     try {
-      expect(dirTree(root, { stayInRoot: true }).children).to.deep.equal([]);
+      expect(dirTree(root, { stayInRoot: true, followSymlinks: true }).children).to.deep.equal([]);
     } finally {
       path.relative = relative;
       Object.assign(fs, { lstatSync, realpathSync, statSync });

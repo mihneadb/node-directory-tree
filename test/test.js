@@ -13,7 +13,6 @@ const testTreeFirstDepth = require('./depth/fixtureFirstDepth.js');
 const testTreeSecondDepth = require('./depth/fixtureSecondDepth.js');
 const excludeTree = require('./fixtureExclude');
 const excludeTree2 = require('./fixtureMultipleExclude');
-const symlinkTree = require('./fixtureSymlink');
 
 
 describe('directoryTree', () => {
@@ -107,10 +106,14 @@ describe('directoryTree', () => {
     expect(tree).to.deep.equal(excludeTree2);
   });
 
-  it('should follow symlinks', () => {
-    const tree = dirtree('./test/test_data', {normalizePath: true, followSymlinks: true, attributes: ['size','type','extension'] });
-    expect(tree).to.deep.equal(symlinkTree);
-  })
+  it('should skip root-pointing symlinks when followSymlinks is true', () => {
+    const fixtureTree = dirtree('./test/test_data', {
+      normalizePath: true,
+      followSymlinks: true,
+      attributes: ['size', 'type', 'extension'],
+    });
+    expect(fixtureTree).to.deep.equal(testTree);
+  });
 
   it('should respect "depth = 0" argument', () => {
     const tree = dirtree('./test/test_data', {depth: 0, normalizePath: true, followSymlinks: false, attributes: ['type','extension'] });
@@ -848,14 +851,21 @@ describe('directoryTree', () => {
       expect(confined.children.find(child => child.name === 'z-missing.txt').type).to.equal('file');
     });
 
-    it('skips invalid UTF-8 filenames before applying maxEntries', function () {
-      if (process.platform === 'win32') this.skip();
+    it('reads invalid UTF-8 filenames via Buffer paths on POSIX', function () {
+      if (process.platform !== 'linux') this.skip();
       const rawPath = Buffer.concat([Buffer.from(tmpDir + path.sep), Buffer.from([0xff])]);
-      fs.writeFileSync(rawPath, 'file');
       try {
-        const tree = dirtree(tmpDir, { maxEntries: 4 });
-        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['a.txt', 'sub', 'unknown.txt']);
+        fs.writeFileSync(rawPath, 'file');
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+      try {
+        const tree = dirtree(tmpDir, { maxEntries: 5 });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['a.txt', 'sub', 'unknown.txt', '\uFFFD']);
         expect(tree).to.not.have.property('truncated');
+        const sized = dirtree(tmpDir, { attributes: ['size'] });
+        expect(sized.children.find(child => child.name === '\uFFFD').size).to.equal(4);
       } finally {
         fs.unlinkSync(rawPath);
       }
