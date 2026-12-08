@@ -12,7 +12,7 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 - Add a package `exports` map exposing only the package entry point and `./package.json` (CommonJS only). Deep imports such as `directory-tree/lib/directory-tree` are blocked; `import dirTree from 'directory-tree'` works via Node's CommonJS interop.
 - `followSymlinks` now defaults to `false`; only an explicit `followSymlinks: true` follows symbolic links, and a symlink root returns `null` by default.
 - CLI: add `--follow-symlinks`. Without it, passing a symlink as the root path fails with an error naming `--follow-symlinks`.
-- Skip directory symlinks pointing to the walk root or an ancestor of the link at any depth, even with `followSymlinks: true`.
+- Skip directory symlinks pointing to the walk root or a physical ancestor of the link's containing directory at any depth, even with `followSymlinks: true`.
 - Remove the 3.x deprecation warnings (`DIRTREE_DEP001`–`DIRTREE_DEP003`).
 
 ### Breaking (Types)
@@ -24,7 +24,7 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 
 ### Fixed
 
-- On POSIX, read entries with invalid UTF-8 names using their exact raw bytes instead of decoded strings, so they are listed (with `U+FFFD` in `name` and `path` for undecodable bytes) rather than dropped or confused with a literal `U+FFFD` sibling.
+- On POSIX, read entries with invalid UTF-8 names using their exact raw bytes instead of decoded strings, so they are listed (with `U+FFFD` in `name` and `path` for undecodable bytes) rather than dropped or confused with a literal `U+FFFD` sibling. Reported `name`/`path` strings for such entries can collide with siblings and cannot be used as unique keys or round-tripped to the filesystem.
 
 ## 3.9.0
 
