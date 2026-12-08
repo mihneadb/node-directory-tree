@@ -289,6 +289,22 @@ const withSortFn: dirTree.DirectoryTree | null = dirTree('./test/test_data', { s
 // @ts-expect-error sort must be boolean or comparator
 dirTree('./test/test_data', { sort: 'name' });
 
+const errorHandler: dirTree.DirectoryTreeErrorCallback = (err, itemPath) => {
+  const code: string | undefined = err.code;
+  void [code, itemPath];
+};
+const withOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: errorHandler,
+});
+const withNullOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: null,
+});
+const withUndefinedOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: undefined,
+});
+// @ts-expect-error onError must be a callback or null
+dirTree('./test/test_data', { onError: true });
+
 void [
   nullableBasic,
   withMatchSingle,
@@ -298,6 +314,9 @@ void [
   withSortNull,
   withSortUndefined,
   withSortFn,
+  withOnError,
+  withNullOnError,
+  withUndefinedOnError,
   nonNullBasic,
   optionalChildren,
   treeWithoutType,

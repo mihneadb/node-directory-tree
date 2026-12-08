@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 4.3.0
+
+### Added
+
+- Add `onError` option (`(err, path) => void`) to observe skipped filesystem errors (such as permission errors, vanished directories, or broken followed symlinks).
+
 ## 4.2.0
 
 ### Added

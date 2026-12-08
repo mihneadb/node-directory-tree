@@ -98,6 +98,7 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root (depth-first, with siblings in `readdir` order). Positive safe integer; other values throw `TypeError`. When entries are omitted the root gets `truncated: true`, and with the `size` attribute, directories cut short (and their parents) get `size: undefined`. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
 | `sort` | `boolean \| ((a, b) => number) \| null` | `false` | Sort each directory's `children` before `onEachDirectory` runs. `true` sorts by `name` in UTF-16 code-unit order; a comparator function receives two child nodes. Equal comparison keys retain traversal order. Values other than `boolean`, `function`, `null`, or `undefined` throw `TypeError`. |
+| `onError` | `((err, path) => void) \| null` | `undefined` | Called when a non-excluded entry is skipped due to a filesystem error (such as `EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, `EBUSY`, or broken followed symlinks). Receives the error and the reported path (normalized if `normalizePath` is `true`). Exceptions thrown by `onError` abort traversal. Values other than `function`, `null`, or `undefined` throw `TypeError`. |
 
 ```js
 const dirTree = require('directory-tree');

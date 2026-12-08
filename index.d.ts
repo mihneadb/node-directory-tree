@@ -43,12 +43,18 @@ declare namespace directoryTree {
     maxEntries?: number;
     depth?: number;
     sort?: boolean | DirectoryTreeComparator | null | undefined;
+    onError?: DirectoryTreeErrorCallback | null | undefined;
   }
 
   export type DirectoryTreeComparator = (
     a: DirectoryTree,
     b: DirectoryTree
   ) => number;
+
+  export type DirectoryTreeErrorCallback = (
+    err: NodeJS.ErrnoException,
+    path: string
+  ) => void;
 
   export type DirectoryTreeCallback<TCustom extends Record<string, any> = Record<string, any>> = (
     item: DirectoryTree<TCustom>,
