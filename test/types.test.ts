@@ -268,8 +268,23 @@ const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 // @ts-expect-error synthetic attribute is not a StatsDataKey
 const syntheticStatKey: dirTree.StatsDataKey = 'extension';
 
+const errorHandler: dirTree.DirectoryTreeErrorCallback = (err, itemPath) => {
+  const code: string | undefined = err.code;
+  void [code, itemPath];
+};
+const withOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: errorHandler,
+});
+const withNullOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: null,
+});
+// @ts-expect-error onError must be a callback or null
+dirTree('./test/test_data', { onError: true });
+
 void [
   nullableBasic,
+  withOnError,
+  withNullOnError,
   nonNullBasic,
   optionalChildren,
   treeWithoutType,

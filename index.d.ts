@@ -41,7 +41,13 @@ declare namespace directoryTree {
     stayInRoot?: boolean;
     maxEntries?: number;
     depth?: number;
+    onError?: DirectoryTreeErrorCallback | null;
   }
+
+  export type DirectoryTreeErrorCallback = (
+    err: NodeJS.ErrnoException,
+    path: string
+  ) => void;
 
   export type DirectoryTreeCallback<TCustom extends Record<string, any> = Record<string, any>> = (
     item: DirectoryTree<TCustom>,

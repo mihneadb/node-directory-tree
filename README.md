@@ -96,6 +96,7 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | `stayInRoot` | `boolean` | `false` | Walk from the root's resolved path. When following symlinks, skip links whose targets cannot be resolved or are outside the resolved root. |
 | `maxEntries` | `number` | `undefined` | Cap on included files and directories below the root (depth-first, with siblings in `readdir` order). Positive safe integer; other values throw `TypeError`. When entries are omitted the root gets `truncated: true`, and with the `size` attribute, directories cut short (and their parents) get `size: undefined`. |
 | `depth` | `number` | `undefined` | Max directory depth (`0` returns only the root without `children`). Unlimited when omitted. |
+| `onError` | `(err, path) => void` | `undefined` | Called when an entry is skipped due to a filesystem error (such as `EACCES`, `EPERM`, `ENOENT`, `ENOTDIR`, `EBUSY`, or broken followed symlinks). Receives the error and the reported path (normalized if `normalizePath` is `true`). Non-function, non-null values throw `TypeError`. |
 
 ```js
 const dirTree = require('directory-tree');
