@@ -225,6 +225,43 @@ describe('directoryTree.async', () => {
     }
   });
 
+  it('anchors relative paths to the cwd at invocation time even if cwd changes before await', async () => {
+    const dirOne = path.join(tmpDir, 'cwd_one');
+    const dirTwo = path.join(tmpDir, 'cwd_two');
+    fs.mkdirSync(path.join(dirOne, 'tree'), { recursive: true });
+    fs.mkdirSync(path.join(dirTwo, 'tree'), { recursive: true });
+    fs.writeFileSync(path.join(dirOne, 'tree', 'from_one.txt'), 'one');
+    fs.writeFileSync(path.join(dirTwo, 'tree', 'from_two.txt'), 'two');
+
+    const originalCwd = process.cwd();
+    try {
+      process.chdir(dirOne);
+      const pending = dirtree.async('tree', { stayInRoot: true });
+      process.chdir(dirTwo);
+      const tree = await pending;
+
+      expect(tree).to.be.an('object');
+      expect(tree.path).to.equal('tree');
+      expect(tree.children.map(c => c.name)).to.deep.equal(['from_one.txt']);
+      expect(tree.children[0].path).to.equal(path.join('tree', 'from_one.txt'));
+    } finally {
+      process.chdir(originalCwd);
+    }
+  });
+
+  it('snapshots options at invocation so mutating options.attributes mid-walk stays consistent', async () => {
+    const opts = { attributes: ['type'] };
+    const pending = dirtree.async(tmpDir, opts);
+    opts.attributes = ['mode'];
+    const tree = await pending;
+
+    expect(tree.type).to.equal('directory');
+    expect(tree.mode).to.equal(undefined);
+    const fileA = tree.children.find(c => c.name === 'a.txt');
+    expect(fileA.type).to.equal('file');
+    expect(fileA.mode).to.equal(undefined);
+  });
+
   it('rejects with TypeError for invalid options', async () => {
     for (const opts of [
       { exclude: 'bad' },
