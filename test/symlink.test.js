@@ -480,6 +480,51 @@ describe('directoryTree lstat-first and symlink handling', () => {
       expect(alias.children.map((c) => c.name)).to.deep.equal(['child.txt']);
     });
 
+    for (const [label, mockedIno] of [['zero', 0], ['unsafe', Number(9007199254740992n)]]) {
+      it(`preserves non-UTF-8 bytes in visited fallback keys for ${label} inodes`, function () {
+        if (process.platform !== 'linux') this.skip();
+        const base = makeTempDir();
+        const utf8Dir = path.join(base, '\uFFFD');
+        const rawDir = Buffer.concat([Buffer.from(base + '/'), Buffer.from([0xff])]);
+        fs.mkdirSync(utf8Dir);
+        try {
+          fs.mkdirSync(rawDir);
+        } catch (error) {
+          if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+          throw error;
+        }
+        fs.writeFileSync(Buffer.concat([rawDir, Buffer.from('/child.txt')]), 'data');
+        fs.symlinkSync(rawDir, path.join(utf8Dir, 'alias'));
+        fs.symlinkSync(utf8Dir, path.join(utf8Dir, 'self'));
+
+        expect(dirtree(utf8Dir).children).to.deep.equal([]);
+
+        const origStatSync = fs.statSync;
+        const origLstatSync = fs.lstatSync;
+        fs.statSync = function (p, ...rest) {
+          const st = origStatSync.call(this, p, ...rest);
+          if (p === utf8Dir || p.endsWith('/alias')) return cloneStats(st, { dev: 1, ino: mockedIno });
+          return st;
+        };
+        fs.lstatSync = function (p, ...rest) {
+          const st = origLstatSync.call(this, p, ...rest);
+          if (p === utf8Dir || p.endsWith('/alias')) return cloneStats(st, { dev: 1, ino: mockedIno });
+          return st;
+        };
+        try {
+          const tree = dirtree(utf8Dir, { followSymlinks: true, attributes: ['size'] });
+          expect(tree.children.map((c) => c.name)).to.deep.equal(['alias']);
+          const alias = tree.children[0];
+          expect(alias.isSymbolicLink).to.equal(true);
+          expect(alias.children.map((c) => c.name)).to.deep.equal(['child.txt']);
+          expect(tree.size).to.equal(4);
+        } finally {
+          fs.statSync = origStatSync;
+          fs.lstatSync = origLstatSync;
+        }
+      });
+    }
+
     it('does not treat lexical parents of a symlinked root as ancestors', function () {
       const base = makeTempDir();
       const r = path.join(base, 'r');
