@@ -32,7 +32,7 @@ describe('onError option', () => {
   });
 
   it('calls onError with normalized path when normalizePath is true', () => {
-    const missing = path.join(tmpDir, 'missing');
+    const missing = path.join(tmpDir, 'missing\\nested');
     const errors = [];
     dirtree(missing, {
       normalizePath: true,
@@ -41,7 +41,122 @@ describe('onError option', () => {
 
     expect(errors).to.have.lengthOf(1);
     expect(errors[0].code).to.equal('ENOENT');
+    expect(errors[0].path).to.not.include('\\');
     expect(errors[0].path).to.equal(missing.replace(/\\/g, '/'));
+  });
+
+  it('does not call onError for excluded paths that fail lstatSync', () => {
+    const missingExcludedRoot = path.join(tmpDir, 'ignored-missing');
+    const errors = [];
+    const rootResult = dirtree(missingExcludedRoot, {
+      exclude: /ignored-missing/,
+      onError: (err, reportedPath) => errors.push({ code: err.code, path: reportedPath }),
+    });
+    expect(rootResult).to.equal(null);
+    expect(errors).to.deep.equal([]);
+
+    const excludedChild = path.join(tmpDir, 'sub');
+    const resolvedExcluded = path.resolve(excludedChild);
+    const originalLstatSync = fs.lstatSync;
+    fs.lstatSync = function (p, ...args) {
+      if (path.resolve(String(p)) === resolvedExcluded) {
+        const err = new Error('Simulated EACCES');
+        err.code = 'EACCES';
+        throw err;
+      }
+      return originalLstatSync.apply(this, [p, ...args]);
+    };
+    try {
+      const tree = dirtree(tmpDir, {
+        exclude: /sub/,
+        onError: (err, reportedPath) => errors.push({ code: err.code, path: reportedPath }),
+      });
+      expect(tree.children.map(c => c.name)).to.deep.equal(['ok.txt']);
+      expect(errors).to.deep.equal([]);
+    } finally {
+      fs.lstatSync = originalLstatSync;
+    }
+  });
+
+  it('calls onError once when realpath fails for stayInRoot root, confined symlink, or canonical key', () => {
+    const originalNative = fs.realpathSync.native;
+    const resolvedTmp = path.resolve(tmpDir);
+
+    // 1. Root realpath failure under stayInRoot
+    fs.realpathSync.native = function (p, ...args) {
+      if (path.resolve(String(p)) === resolvedTmp) {
+        const err = new Error('Simulated EACCES');
+        err.code = 'EACCES';
+        throw err;
+      }
+      return originalNative.apply(this, [p, ...args]);
+    };
+    try {
+      const rootErrors = [];
+      const res = dirtree(tmpDir, {
+        stayInRoot: true,
+        onError: (err, reportedPath) => rootErrors.push({ code: err.code, path: reportedPath }),
+      });
+      expect(res).to.equal(null);
+      expect(rootErrors).to.deep.equal([{ code: 'EACCES', path: tmpDir }]);
+    } finally {
+      fs.realpathSync.native = originalNative;
+    }
+
+    // 2. Confined symlink realpath failure under stayInRoot + followSymlinks
+    const linkPath = path.join(tmpDir, 'dir_link');
+    fs.symlinkSync(path.join(tmpDir, 'sub'), linkPath);
+    const resolvedLink = path.resolve(linkPath);
+    fs.realpathSync.native = function (p, ...args) {
+      if (path.resolve(String(p)) === resolvedLink) {
+        const err = new Error('Simulated ELOOP');
+        err.code = 'ELOOP';
+        throw err;
+      }
+      return originalNative.apply(this, [p, ...args]);
+    };
+    try {
+      const linkErrors = [];
+      const tree = dirtree(tmpDir, {
+        followSymlinks: true,
+        stayInRoot: true,
+        onError: (err, reportedPath) => linkErrors.push({ code: err.code, path: reportedPath }),
+      });
+      expect(tree.children.find(c => c.name === 'dir_link')).to.equal(undefined);
+      expect(linkErrors).to.deep.equal([{ code: 'ELOOP', path: linkPath }]);
+    } finally {
+      fs.realpathSync.native = originalNative;
+    }
+
+    // 3. Canonical key realpath failure when statSync returns ino === 0
+    const originalStatSync = fs.statSync;
+    fs.statSync = function (p, ...args) {
+      const s = originalStatSync.apply(this, [p, ...args]);
+      if (path.resolve(String(p)) === resolvedLink) {
+        return Object.assign(Object.create(Object.getPrototypeOf(s)), s, { ino: 0 });
+      }
+      return s;
+    };
+    fs.realpathSync.native = function (p, ...args) {
+      if (path.resolve(String(p)) === resolvedLink) {
+        const err = new Error('Simulated EACCES');
+        err.code = 'EACCES';
+        throw err;
+      }
+      return originalNative.apply(this, [p, ...args]);
+    };
+    try {
+      const keyErrors = [];
+      const tree = dirtree(tmpDir, {
+        followSymlinks: true,
+        onError: (err, reportedPath) => keyErrors.push({ code: err.code, path: reportedPath }),
+      });
+      expect(tree.children.find(c => c.name === 'dir_link')).to.equal(undefined);
+      expect(keyErrors).to.deep.equal([{ code: 'EACCES', path: linkPath }]);
+    } finally {
+      fs.statSync = originalStatSync;
+      fs.realpathSync.native = originalNative;
+    }
   });
 
   it('calls onError for skipped readdirSync errors (EACCES, EPERM, ENOENT, ENOTDIR, EBUSY) and keeps siblings', () => {
