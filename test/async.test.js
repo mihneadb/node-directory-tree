@@ -108,8 +108,9 @@ describe('directoryTree.async', () => {
     const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-async-outside-'));
     try {
       fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret');
-      fs.symlinkSync(outsideDir, path.join(tmpDir, 'out_link'), 'dir');
-      fs.symlinkSync(tmpDir, path.join(tmpDir, 'sub', 'loop_link'), 'dir');
+      const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir';
+      fs.symlinkSync(outsideDir, path.join(tmpDir, 'out_link'), dirLinkType);
+      fs.symlinkSync(tmpDir, path.join(tmpDir, 'sub', 'loop_link'), dirLinkType);
 
       // Default followSymlinks: false skips both links
       const defaultTree = await dirtree.async(tmpDir);
@@ -170,6 +171,55 @@ describe('directoryTree.async', () => {
       }
       expect(caught).to.be.an('error');
       expect(caught.code).to.equal('EMFILE');
+    } finally {
+      fs.promises.readdir = originalReaddir;
+    }
+  });
+
+  it('propagates throws and rejected promises from onEachFile, onEachDirectory, and onError', async () => {
+    const fileBoom = new Error('file cb boom');
+    const dirBoom = new Error('dir cb boom');
+    const errBoom = new Error('onError cb boom');
+
+    async function expectReject(promise, expected) {
+      let caught = null;
+      try {
+        await promise;
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).to.equal(expected);
+    }
+
+    await expectReject(dirtree.async(tmpDir, null, () => { throw fileBoom; }), fileBoom);
+    await expectReject(dirtree.async(tmpDir, null, async () => { throw fileBoom; }), fileBoom);
+    await expectReject(dirtree.async(tmpDir, null, null, () => { throw dirBoom; }), dirBoom);
+    await expectReject(dirtree.async(tmpDir, null, null, async () => { throw dirBoom; }), dirBoom);
+    await expectReject(
+      dirtree.async(path.join(tmpDir, 'missing'), { onError: () => { throw errBoom; } }),
+      errBoom
+    );
+    await expectReject(
+      dirtree.async(path.join(tmpDir, 'missing'), { onError: async () => { throw errBoom; } }),
+      errBoom
+    );
+
+    const subDir = path.join(tmpDir, 'sub');
+    const resolvedSub = path.resolve(subDir);
+    const originalReaddir = fs.promises.readdir;
+    fs.promises.readdir = async function (dirPath, ...args) {
+      if (path.resolve(dirPath) === resolvedSub) {
+        const err = new Error('Simulated EACCES');
+        err.code = 'EACCES';
+        throw err;
+      }
+      return originalReaddir.apply(this, [dirPath, ...args]);
+    };
+    try {
+      await expectReject(
+        dirtree.async(tmpDir, { onError: async () => { throw errBoom; } }),
+        errBoom
+      );
     } finally {
       fs.promises.readdir = originalReaddir;
     }
