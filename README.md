@@ -90,7 +90,7 @@ dirTree(path, options, onEachFile, onEachDirectory);
 | --- | --- | --- | --- |
 | `exclude` | `RegExp \| readonly RegExp[]` | `undefined` | Exclude files and directories whose reported path matches any pattern (normalized first if `normalizePath` is `true`). Falsy values and `[]` are ignored; other non-`RegExp` values throw `TypeError`. |
 | `extensions` | `RegExp` | `undefined` | Include only files whose lowercase extension (e.g. `.js`) matches. Falsy values are ignored; other non-`RegExp` values throw `TypeError`. |
-| `match` | `RegExp \| readonly RegExp[]` | `undefined` | Include only files whose file name (`name`) matches at least one pattern (useful for multi-part extensions like `\.info\.mp3$` or filename prefixes). Directories are still traversed. Falsy values and `[]` are ignored; other non-`RegExp` values throw `TypeError`. |
+| `match` | `RegExp \| readonly RegExp[]` | `undefined` | Include only files whose file name (`name`) matches at least one pattern (useful for multi-part extensions like `\.info\.mp3$` or filename prefixes). Directories are still traversed. When both `match` and `extensions` are set, a file must pass both. Falsy values and `[]` are ignored; other non-`RegExp` values throw `TypeError`. |
 | `attributes` | `readonly (StatsDataKey \| 'type' \| 'extension')[]` | `undefined` | Extra fields to include: `'type'` (`'file'` or `'directory'`), `'extension'` (files only), `'size'` (bytes for files; sum of included children for directories), or any non-function [fs.Stats](https://nodejs.org/api/fs.html#class-fsstats) data property (e.g. `'mode'`, `'mtime'`). `__proto__`, `constructor`, `prototype`, unknown keys and methods are ignored. |
 | `normalizePath` | `boolean` | `false` | Replace backslashes (`\`) with forward slashes (`/`) in reported paths (also used for `exclude` matching and callback paths). |
 | `followSymlinks` | `boolean` | `false` | Set `true` to follow symlinks (sets `isSymbolicLink: true`). Skips directory links below the root that point back to the walk root or to a directory containing the link, with per-branch cycle detection for other links (see [Limitations](#limitations)). |
@@ -133,7 +133,7 @@ const tree = dirTree(
 
 ### Using size with depth
 
-Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, unfollowed symlinks, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit—and their ancestor directories—get `size: undefined` instead of a partial sum.
+Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, `match`, unfollowed symlinks, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit—and their ancestor directories—get `size: undefined` instead of a partial sum.
 
 ```js
 const dirTree = require('directory-tree');

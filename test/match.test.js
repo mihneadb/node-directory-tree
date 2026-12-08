@@ -52,12 +52,33 @@ describe('match option', () => {
   });
 
   it('combines match with extensions and exclude', () => {
+    fs.writeFileSync(path.join(tmpDir, 'track.txt'), 'text');
+    fs.writeFileSync(path.join(tmpDir, 'other.mp3'), 'audio');
+
     const tree = dirtree(tmpDir, {
       extensions: /\.mp3$/,
       match: /^track\./,
       exclude: /nested/,
     });
     expect(tree.children.map(c => c.name).sort()).to.deep.equal(['track.info.mp3', 'track.mp3']);
+  });
+
+  it('reads each match array element once during validation', () => {
+    const match = [];
+    let reads = 0;
+    Object.defineProperty(match, 0, {
+      enumerable: true,
+      get() {
+        reads++;
+        return reads === 1 ? /\.d\.ts$/ : /\.mp3$/;
+      },
+    });
+    match.length = 1;
+
+    const tree = dirtree(tmpDir, { match });
+    const rootFiles = tree.children.filter(c => !c.children).map(c => c.name);
+    expect(reads).to.equal(1);
+    expect(rootFiles).to.deep.equal(['index.d.ts']);
   });
 
   it('does not count non-matching files toward maxEntries', () => {
