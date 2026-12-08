@@ -8,7 +8,7 @@
 
 ## Rules
 
-- Use ES2018 syntax and APIs available in Node 10 in `lib/` and `bin/`.
+- Use ES2018 syntax and APIs available in Node 22 in `lib/` and `bin/`.
 - No breaking API, CLI, `engines`, or `index.d.ts` changes without explicit maintainer OK.
 - Keep `index.d.ts`, `README.md`, and `bin/index.js` help text in sync with `lib/directory-tree.js`.
 - Every bug or security fix requires a regression test that fails when the fix is reverted.

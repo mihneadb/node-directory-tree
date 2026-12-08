@@ -138,7 +138,7 @@ const tree = dirTree(
 
 ### Using size with depth
 
-Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, `match`, unfollowed symlinks, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit—and their ancestor directories—get `size: undefined` instead of a partial sum.
+Directory `size` is the sum of its included `children` (entries skipped by `exclude`, `extensions`, `match`, unfollowed symlinks, or unreadable directories are omitted). When `depth` stops traversal early, files keep their exact `size`, while directories at the depth limit, and their ancestor directories, get `size: undefined` instead of a partial sum.
 
 ```js
 const dirTree = require('directory-tree');
