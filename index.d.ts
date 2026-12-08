@@ -34,6 +34,7 @@ declare namespace directoryTree {
   export interface DirectoryTreeOptions {
     normalizePath?: boolean;
     exclude?: RegExp | readonly RegExp[];
+    match?: RegExp | readonly RegExp[];
     attributes?: readonly (StatsDataKey | "type" | "extension")[];
     extensions?: RegExp;
     /** Defaults to false. */
@@ -41,8 +42,14 @@ declare namespace directoryTree {
     stayInRoot?: boolean;
     maxEntries?: number;
     depth?: number;
-    onError?: DirectoryTreeErrorCallback | null;
+    sort?: boolean | DirectoryTreeComparator | null | undefined;
+    onError?: DirectoryTreeErrorCallback | null | undefined;
   }
+
+  export type DirectoryTreeComparator = (
+    a: DirectoryTree,
+    b: DirectoryTree
+  ) => number;
 
   export type DirectoryTreeErrorCallback = (
     err: NodeJS.ErrnoException,
