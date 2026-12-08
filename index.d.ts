@@ -48,6 +48,23 @@ declare namespace directoryTree {
     path: string,
     stats: Stats
   ) => void;
+
+  export type DirectoryTreeAsyncCallback<TCustom extends Record<string, any> = Record<string, any>> = (
+    item: DirectoryTree<TCustom>,
+    path: string,
+    stats: Stats
+  ) => void | Promise<void>;
+
+  export function async<
+    TCustomFile extends Record<string, any> = Record<string, any>,
+    TCustomDir extends Record<string, any> = Record<string, any>,
+    TCustomResult extends Record<string, any> = TCustomFile & TCustomDir
+  >(
+    path: string,
+    options?: DirectoryTreeOptions | null,
+    onEachFile?: DirectoryTreeAsyncCallback<TCustomFile> | null,
+    onEachDirectory?: DirectoryTreeAsyncCallback<TCustomDir> | null
+  ): Promise<DirectoryTree<TCustomResult> | null>;
 }
 
 export = directoryTree;

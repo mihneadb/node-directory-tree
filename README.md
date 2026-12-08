@@ -84,7 +84,10 @@ A regular file deleted after its directory is read may still appear in the tree 
 
 ```js
 dirTree(path, options, onEachFile, onEachDirectory);
+await dirTree.async(path, options, onEachFile, onEachDirectory);
 ```
+
+`dirTree.async` accepts the same arguments and options as `dirTree`, performs non-blocking `fs.promises` I/O, resolves to `DirectoryTree | null`, and awaits `onEachFile` and `onEachDirectory` callbacks that return a Promise.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

@@ -1,0 +1,164 @@
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const expect = require('chai').expect;
+const dirtree = require('../lib/directory-tree');
+const testTree = require('./fixture.js');
+
+describe('directoryTree.async', () => {
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-async-'));
+    fs.writeFileSync(path.join(tmpDir, 'a.txt'), 'hello');
+    fs.writeFileSync(path.join(tmpDir, 'b.md'), 'world!');
+    fs.mkdirSync(path.join(tmpDir, 'sub'));
+    fs.writeFileSync(path.join(tmpDir, 'sub', 'c.txt'), 'nested');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('matches synchronous directoryTree output on the test fixture', async () => {
+    const asyncTree = await dirtree.async('./test/test_data', {
+      normalizePath: true,
+      followSymlinks: false,
+      attributes: ['size', 'type', 'extension'],
+    });
+    expect(asyncTree).to.deep.equal(testTree);
+  });
+
+  it('matches synchronous output across exclude, extensions, depth, and maxEntries', async () => {
+    const cases = [
+      { extensions: /\.txt$/, attributes: ['size', 'type', 'extension'] },
+      { exclude: [/sub/], attributes: ['type'] },
+      { depth: 0, attributes: ['size', 'type'] },
+      { depth: 1, attributes: ['size', 'type'] },
+      { maxEntries: 2, attributes: ['size', 'type'] },
+      { normalizePath: true },
+    ];
+
+    for (const opts of cases) {
+      const syncTree = dirtree(tmpDir, opts);
+      const asyncTree = await dirtree.async(tmpDir, opts);
+      expect(asyncTree).to.deep.equal(syncTree);
+    }
+  });
+
+  it('awaits async onEachFile and onEachDirectory callbacks', async () => {
+    const files = [];
+    const dirs = [];
+
+    const tree = await dirtree.async(
+      tmpDir,
+      { attributes: ['type'] },
+      async (item, reportedPath, stats) => {
+        await new Promise(resolve => setTimeout(resolve, 1));
+        item.custom = { size: stats.size };
+        files.push(reportedPath);
+      },
+      async (item, reportedPath) => {
+        await new Promise(resolve => setTimeout(resolve, 1));
+        item.custom = { count: item.children.length };
+        dirs.push(reportedPath);
+      }
+    );
+
+    expect(files).to.have.lengthOf(3);
+    expect(dirs).to.have.lengthOf(2);
+    expect(tree.custom).to.deep.equal({ count: 3 });
+    const fileA = tree.children.find(c => c.name === 'a.txt');
+    expect(fileA.custom).to.deep.equal({ size: 5 });
+  });
+
+  it('returns null for nonexistent paths', async () => {
+    const tree = await dirtree.async(path.join(tmpDir, 'missing'));
+    expect(tree).to.equal(null);
+  });
+
+  it('handles followSymlinks, ancestor cycle detection, and stayInRoot', async () => {
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-async-outside-'));
+    try {
+      fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret');
+      fs.symlinkSync(outsideDir, path.join(tmpDir, 'out_link'));
+      fs.symlinkSync(tmpDir, path.join(tmpDir, 'sub', 'loop_link'));
+
+      // Default followSymlinks: false skips both links
+      const defaultTree = await dirtree.async(tmpDir);
+      expect(defaultTree.children.map(c => c.name).sort()).to.deep.equal(['a.txt', 'b.md', 'sub']);
+
+      // followSymlinks: true follows outside link but skips ancestor loop
+      const followedTree = await dirtree.async(tmpDir, { followSymlinks: true });
+      const outNode = followedTree.children.find(c => c.name === 'out_link');
+      expect(outNode).to.exist;
+      expect(outNode.isSymbolicLink).to.equal(true);
+      const subNode = followedTree.children.find(c => c.name === 'sub');
+      expect(subNode.children.map(c => c.name)).to.deep.equal(['c.txt']);
+
+      // stayInRoot: true skips outside link
+      const confinedTree = await dirtree.async(tmpDir, { followSymlinks: true, stayInRoot: true });
+      expect(confinedTree.children.find(c => c.name === 'out_link')).to.equal(undefined);
+    } finally {
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips EACCES/ENOENT/ENOTDIR/EBUSY readdir errors and rejects unexpected errors like EMFILE', async () => {
+    const subDir = path.join(tmpDir, 'sub');
+    const resolvedSub = path.resolve(subDir);
+    const originalReaddir = fs.promises.readdir;
+
+    for (const code of ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'EBUSY']) {
+      fs.promises.readdir = async function (dirPath, ...args) {
+        if (path.resolve(dirPath) === resolvedSub) {
+          const err = new Error(`Simulated ${code}`);
+          err.code = code;
+          throw err;
+        }
+        return originalReaddir.apply(this, [dirPath, ...args]);
+      };
+      try {
+        const tree = await dirtree.async(tmpDir);
+        expect(tree.children.map(c => c.name).sort()).to.deep.equal(['a.txt', 'b.md']);
+      } finally {
+        fs.promises.readdir = originalReaddir;
+      }
+    }
+
+    fs.promises.readdir = async function (dirPath, ...args) {
+      if (path.resolve(dirPath) === resolvedSub) {
+        const err = new Error('Too many open files');
+        err.code = 'EMFILE';
+        throw err;
+      }
+      return originalReaddir.apply(this, [dirPath, ...args]);
+    };
+    try {
+      let caught = null;
+      try {
+        await dirtree.async(tmpDir);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).to.be.an('error');
+      expect(caught.code).to.equal('EMFILE');
+    } finally {
+      fs.promises.readdir = originalReaddir;
+    }
+  });
+
+  it('rejects with TypeError for invalid options', async () => {
+    for (const opts of [{ exclude: 'bad' }, { extensions: 'bad' }, { maxEntries: 0 }]) {
+      let caught = null;
+      try {
+        await dirtree.async(tmpDir, opts);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).to.be.an.instanceOf(TypeError);
+    }
+  });
+});

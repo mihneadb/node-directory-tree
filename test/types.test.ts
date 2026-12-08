@@ -268,8 +268,22 @@ const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 // @ts-expect-error synthetic attribute is not a StatsDataKey
 const syntheticStatKey: dirTree.StatsDataKey = 'extension';
 
+const asyncTreePromise: Promise<dirTree.DirectoryTree | null> = dirTree.async('./test/test_data', {
+  attributes: ['size', 'type'],
+});
+const asyncCustomPromise: Promise<dirTree.DirectoryTree<CustomFields> | null> = dirTree.async(
+  './test/test_data',
+  null,
+  async (item: dirTree.DirectoryTree<CustomFields>, itemPath) => {
+    item.custom = { id: itemPath };
+  },
+  null
+);
+
 void [
   nullableBasic,
+  asyncTreePromise,
+  asyncCustomPromise,
   nonNullBasic,
   optionalChildren,
   treeWithoutType,
