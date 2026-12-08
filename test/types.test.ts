@@ -281,6 +281,9 @@ dirTree('./test/test_data', { match: '*.txt' });
 dirTree('./test/test_data', { match: [/ok/, 'bad'] });
 
 const withSortBool: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: true });
+const withSortFalse: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: false });
+const withSortNull: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: null });
+const withSortUndefined: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: undefined });
 const byNameDesc: dirTree.DirectoryTreeComparator = (a, b) => b.name.localeCompare(a.name);
 const withSortFn: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: byNameDesc });
 // @ts-expect-error sort must be boolean or comparator
@@ -291,6 +294,9 @@ void [
   withMatchSingle,
   withMatchReadonly,
   withSortBool,
+  withSortFalse,
+  withSortNull,
+  withSortUndefined,
   withSortFn,
   nonNullBasic,
   optionalChildren,
