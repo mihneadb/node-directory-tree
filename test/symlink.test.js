@@ -583,8 +583,10 @@ describe('directoryTree lstat-first and symlink handling', () => {
       if (process.platform !== 'linux') this.skip();
       const base = makeTempDir();
       const utf8Dir = path.join(base, '\uFFFD');
+      const latinDir = path.join(base, '\u00ff');
       const rawDir = Buffer.concat([Buffer.from(base + '/'), Buffer.from([0xff])]);
       fs.mkdirSync(utf8Dir);
+      fs.mkdirSync(latinDir);
       try {
         fs.mkdirSync(rawDir);
       } catch (error) {
@@ -592,9 +594,12 @@ describe('directoryTree lstat-first and symlink handling', () => {
         throw error;
       }
       fs.writeFileSync(path.join(utf8Dir, 'utf8.txt'), 'u');
+      fs.writeFileSync(path.join(latinDir, 'latin.txt'), 'y');
       fs.writeFileSync(Buffer.concat([rawDir, Buffer.from('/raw.txt')]), 'raw');
       fs.symlinkSync(rawDir, path.join(utf8Dir, 'to-raw'));
+      fs.symlinkSync(rawDir, path.join(latinDir, 'to-raw'));
       fs.symlinkSync(utf8Dir, Buffer.concat([rawDir, Buffer.from('/to-utf8')]));
+      fs.symlinkSync(latinDir, Buffer.concat([rawDir, Buffer.from('/to-latin')]));
 
       const origStatSync = fs.statSync;
       const origLstatSync = fs.lstatSync;
@@ -615,19 +620,60 @@ describe('directoryTree lstat-first and symlink handling', () => {
       try {
         const tree = dirtree(base, { followSymlinks: true, stayInRoot: true });
         const utf8Node = tree.children.find((c) => c.name === '\uFFFD' && c.children.some((ch) => ch.name === 'utf8.txt'));
+        const latinNode = tree.children.find((c) => c.name === '\u00ff');
         const rawNode = tree.children.find((c) => c.name === '\uFFFD' && c.children.some((ch) => ch.name === 'raw.txt'));
         expect(utf8Node).to.exist;
+        expect(latinNode).to.exist;
         expect(rawNode).to.exist;
         const toRaw = utf8Node.children.find((c) => c.name === 'to-raw');
-        expect(toRaw.children.map((c) => c.name).sort()).to.deep.equal(['raw.txt', 'to-utf8']);
+        expect(toRaw.children.map((c) => c.name).sort()).to.deep.equal(['raw.txt', 'to-latin', 'to-utf8']);
         expect(toRaw.children.find((c) => c.name === 'to-utf8').children.map((c) => c.name)).to.deep.equal(['utf8.txt']);
+        expect(toRaw.children.find((c) => c.name === 'to-latin').children.map((c) => c.name)).to.deep.equal(['latin.txt']);
+        const latinToRaw = latinNode.children.find((c) => c.name === 'to-raw');
+        expect(latinToRaw.children.map((c) => c.name).sort()).to.deep.equal(['raw.txt', 'to-latin', 'to-utf8']);
+        expect(latinToRaw.children.find((c) => c.name === 'to-latin').children.map((c) => c.name)).to.deep.equal(['latin.txt']);
         const toUtf8 = rawNode.children.find((c) => c.name === 'to-utf8');
         expect(toUtf8.children.map((c) => c.name).sort()).to.deep.equal(['to-raw', 'utf8.txt']);
-        expect(toUtf8.children.find((c) => c.name === 'to-raw').children.map((c) => c.name)).to.deep.equal(['raw.txt']);
+        expect(toUtf8.children.find((c) => c.name === 'to-raw').children.map((c) => c.name).sort()).to.deep.equal(['raw.txt', 'to-latin']);
       } finally {
         fs.statSync = origStatSync;
         fs.lstatSync = origLstatSync;
         fs.readdirSync = origReaddirSync;
+      }
+    });
+
+    it('opens sibling U+FFFD and raw 0xFF files byte-exactly when unconfined and under stayInRoot', function () {
+      if (process.platform !== 'linux') this.skip();
+      const base = makeTempDir();
+      const utf8File = path.join(base, '\uFFFD');
+      const rawFile = Buffer.concat([Buffer.from(base + '/'), Buffer.from([0xff])]);
+      fs.writeFileSync(utf8File, 'a');
+      try {
+        fs.writeFileSync(rawFile, '123456789');
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+
+      for (const stayInRoot of [false, true]) {
+        const seen = [];
+        const tree = dirtree(base, { stayInRoot, attributes: ['size'] }, (_item, reportedPath) => {
+          seen.push(reportedPath);
+        });
+        expect(tree.children).to.have.lengthOf(2);
+        expect(tree.children.map((c) => c.size).sort((a, b) => a - b)).to.deep.equal([1, 9]);
+        for (const child of tree.children) {
+          expect(child.name).to.equal('\uFFFD');
+          expect(child.path).to.equal(utf8File);
+        }
+        expect(seen).to.deep.equal([utf8File, utf8File]);
+
+        const fast = dirtree(base, { stayInRoot });
+        expect(fast.children).to.have.lengthOf(2);
+        for (const child of fast.children) {
+          expect(child.name).to.equal('\uFFFD');
+          expect(child.path).to.equal(utf8File);
+        }
       }
     });
 

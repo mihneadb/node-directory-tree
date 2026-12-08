@@ -88,8 +88,6 @@ describe('traversal options', () => {
       fs.symlinkSync(inside, link, 'dir');
       const input = [link, '..', '..inside'].join(path.sep);
       const realInput = fs.realpathSync.native(input);
-      const realInputBuf = Buffer.from(realInput);
-      const realPrefixBuf = Buffer.from(realInput + path.sep);
       const reportedFile = path.join(input, 'kept.txt');
       const reportedLink = path.join(input, 'in.txt');
       const exclude = new RegExp(`${path.basename(temp)}/\\.\\.inside/ignored\\.txt$`);
@@ -137,14 +135,13 @@ describe('traversal options', () => {
 
           expect(calls.lstatSync[0]).to.equal(input);
           expect(calls.realpath[0]).to.equal(input);
-          expect(calls.readdirSync).to.deep.equal([realInputBuf]);
+          expect(calls.readdirSync).to.deep.equal([realInput]);
           for (const entry of [
             ...calls.lstatSync.slice(1),
             ...calls.statSync,
             ...calls.realpath.slice(1),
           ]) {
-            expect(Buffer.isBuffer(entry)).to.equal(true);
-            expect(entry.compare(realPrefixBuf, 0, realPrefixBuf.length, 0, realPrefixBuf.length)).to.equal(0);
+            expect(entry.startsWith(realInput + path.sep)).to.equal(true);
           }
         } finally {
           Object.assign(fs, originals);
@@ -170,8 +167,6 @@ describe('traversal options', () => {
         input = [link, '..', '..inside'].join(path.sep);
       }
       const realInput = fs.realpathSync.native(input);
-      const isPosix = path.sep === '/';
-      const realPrefixBuf = Buffer.from(realInput + path.sep);
 
       const origNative = fs.realpathSync.native;
       const lookups = [];
@@ -190,12 +185,7 @@ describe('traversal options', () => {
         }
         expect(lookups[0]).to.equal(input);
         for (const entry of lookups.slice(1)) {
-          if (isPosix) {
-            expect(Buffer.isBuffer(entry)).to.equal(true);
-            expect(entry.compare(realPrefixBuf, 0, realPrefixBuf.length, 0, realPrefixBuf.length)).to.equal(0);
-          } else {
-            expect(entry.startsWith(realInput + path.sep)).to.equal(true);
-          }
+          expect(entry.startsWith(realInput + path.sep)).to.equal(true);
         }
       } finally {
         fs.realpathSync.native = origNative;
@@ -215,10 +205,34 @@ describe('traversal options', () => {
         const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
         expect(tree.children.map(child => child.name)).to.include('inside-link');
         expect(lookups[0]).to.equal(root);
-        const expectedLink = path.join(realpathSync.native(root), 'inside-link');
-        expect(lookups).to.deep.include(path.sep === '/' ? Buffer.from(expectedLink) : expectedLink);
+        expect(lookups).to.include(path.join(realpathSync.native(root), 'inside-link'));
       } finally {
         fs.realpathSync = realpathSync;
+      }
+    });
+
+    it('avoids Buffer-encoding realpath and readdir calls on ordinary trees', () => {
+      const origReaddir = fs.readdirSync;
+      const origNative = fs.realpathSync.native;
+      const bufferCalls = [];
+      fs.readdirSync = (entry, opts) => {
+        if (Buffer.isBuffer(entry) || (opts && opts.encoding === 'buffer')) bufferCalls.push(['readdir', entry, opts]);
+        return origReaddir(entry, opts);
+      };
+      fs.realpathSync.native = (entry, opts) => {
+        if (Buffer.isBuffer(entry) || (opts && opts.encoding === 'buffer')) bufferCalls.push(['realpath', entry, opts]);
+        return origNative(entry, opts);
+      };
+
+      try {
+        const tree = dirTree(root, { stayInRoot: true, followSymlinks: true });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal([
+          '..inside', 'inside-link', 'inside.txt',
+        ]);
+        expect(bufferCalls).to.deep.equal([]);
+      } finally {
+        fs.readdirSync = origReaddir;
+        fs.realpathSync.native = origNative;
       }
     });
 
@@ -227,9 +241,6 @@ describe('traversal options', () => {
       fs.symlinkSync(path.join(root, 'inside-link'), chain, 'dir');
       fs.writeFileSync(path.join(root, '..inside', 'ignored.txt'), 'ignored');
       const target = fs.realpathSync.native(chain);
-      const isPosix = path.sep === '/';
-      const expectedTarget = isPosix ? Buffer.from(target) : target;
-      const expectedChild = isPosix ? Buffer.from(path.join(target, 'kept.txt')) : path.join(target, 'kept.txt');
       const calls = { lstatSync: [], statSync: [], readdirSync: [] };
       const originals = {};
       for (const name of Object.keys(calls)) {
@@ -251,9 +262,9 @@ describe('traversal options', () => {
         expect(link.children.map(child => child.path)).to.deep.equal([reportedFile]);
         expect(files).to.include(reportedFile);
         expect(directories).to.include(chain);
-        expect(calls.statSync).to.deep.include(expectedTarget).and.not.deep.include(chain).and.not.deep.include(Buffer.from(chain));
-        expect(calls.readdirSync).to.deep.include(expectedTarget).and.not.deep.include(chain).and.not.deep.include(Buffer.from(chain));
-        expect(calls.lstatSync).to.deep.include(expectedChild).and.not.deep.include(reportedFile).and.not.deep.include(Buffer.from(reportedFile));
+        expect(calls.statSync).to.include(target).and.not.include(chain);
+        expect(calls.readdirSync).to.include(target).and.not.include(chain);
+        expect(calls.lstatSync).to.include(path.join(target, 'kept.txt')).and.not.include(reportedFile);
       } finally {
         Object.assign(fs, originals);
       }
@@ -262,9 +273,8 @@ describe('traversal options', () => {
     it('skips a link it cannot resolve', () => {
       const realpathNative = fs.realpathSync.native;
       const realRoot = realpathNative(root);
-      const blocked = path.join(realRoot, 'inside.txt');
       fs.realpathSync.native = function (entry, ...args) {
-        if (String(entry) === blocked) throw new Error('realpath failed');
+        if (entry === path.join(realRoot, 'inside.txt')) throw new Error('realpath failed');
         return realpathNative.call(this, entry, ...args);
       };
 
@@ -307,11 +317,8 @@ describe('traversal options', () => {
     const { lstatSync, realpathSync, statSync } = fs;
     const relative = path.relative;
 
-    fs.lstatSync = entry => String(entry) === link ? { isSymbolicLink: () => true } : lstatSync(entry);
-    fs.realpathSync = (entry, opts) => {
-      const resolved = String(entry) === link ? target : String(entry);
-      return opts && opts.encoding === 'buffer' ? Buffer.from(resolved) : resolved;
-    };
+    fs.lstatSync = entry => entry === link ? { isSymbolicLink: () => true } : lstatSync(entry);
+    fs.realpathSync = entry => entry === link ? target : entry;
     fs.realpathSync.native = fs.realpathSync;
     fs.statSync = () => fileStats;
     path.relative = path.win32.relative;

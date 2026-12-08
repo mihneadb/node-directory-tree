@@ -851,14 +851,21 @@ describe('directoryTree', () => {
       expect(confined.children.find(child => child.name === 'z-missing.txt').type).to.equal('file');
     });
 
-    it('skips invalid UTF-8 filenames before applying maxEntries', function () {
-      if (process.platform === 'win32') this.skip();
+    it('reads invalid UTF-8 filenames via Buffer paths on POSIX', function () {
+      if (process.platform !== 'linux') this.skip();
       const rawPath = Buffer.concat([Buffer.from(tmpDir + path.sep), Buffer.from([0xff])]);
-      fs.writeFileSync(rawPath, 'file');
       try {
-        const tree = dirtree(tmpDir, { maxEntries: 4 });
-        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['a.txt', 'sub', 'unknown.txt']);
+        fs.writeFileSync(rawPath, 'file');
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+      try {
+        const tree = dirtree(tmpDir, { maxEntries: 5 });
+        expect(tree.children.map(child => child.name).sort()).to.deep.equal(['a.txt', 'sub', 'unknown.txt', '\uFFFD']);
         expect(tree).to.not.have.property('truncated');
+        const sized = dirtree(tmpDir, { attributes: ['size'] });
+        expect(sized.children.find(child => child.name === '\uFFFD').size).to.equal(4);
       } finally {
         fs.unlinkSync(rawPath);
       }
