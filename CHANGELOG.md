@@ -2,15 +2,29 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
-## Unreleased
+## 4.0.0
+
+Trees can be smaller and directory sizes can drop compared to 3.x because of the symlink changes below. See [MIGRATION.md](MIGRATION.md) for upgrade steps.
+
+### Breaking
+
+- Require Node.js `>=22` (CI runs Node 22, 24, and 26 on Linux and Node 22 on Windows). Removed Node 10 compatibility shims.
+- Add a package `exports` map exposing only the CommonJS entry point (`.`) and `./package.json`. Deep imports such as `directory-tree/lib/directory-tree` are blocked; `import dirTree from 'directory-tree'` works via Node's CommonJS interop.
+- `followSymlinks` now defaults to `false`; only an explicit `followSymlinks: true` follows symbolic links encountered at the root entry or during traversal, and a symlink root returns `null` by default (symlinks in parent components of the supplied root path are still traversed; see [README.md](README.md#limitations)).
+- CLI: add `--follow-symlinks`. Without it, passing a symlink as the root path fails with an error naming `--follow-symlinks`.
+- Skip directory symlinks below the root that point back to the walk root or to a directory containing the link, even with `followSymlinks: true` (see [README.md](README.md#limitations)).
+- Remove the 3.x deprecation warnings (`DIRTREE_DEP001`–`DIRTREE_DEP003`).
 
 ### Breaking (Types)
 
-Ships in 4.0.0 (see [MIGRATION.md](MIGRATION.md)):
-
+- Return `DirectoryTree | null` instead of `DirectoryTree`, and make `DirectoryTree.type` optional.
 - Export `StatsDataKey` on the `directoryTree` namespace (`dirTree.StatsDataKey`).
 - Accept `null` for `options`.
-- Type `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` as `readonly` arrays.
+- Type the array form of `DirectoryTreeOptions.exclude` (`RegExp | readonly RegExp[]`) and `DirectoryTreeOptions.attributes` as `readonly` arrays.
+
+### Fixed
+
+- On POSIX, read directory entries with invalid UTF-8 names using raw byte paths so they are typically listed (with `U+FFFD` for undecodable bytes) instead of dropped or confused with a literal `U+FFFD` sibling; see [README.md](README.md#limitations) for collisions and path caveats.
 
 ## 3.9.0
 
