@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 4.1.0
+
+### Added
+
+- Add `match` option (`RegExp | readonly RegExp[]`) to filter files by filename, including multi-part extensions (for example `/\.info\.mp3$/` or `/\.d\.ts$/`).
+
 ## 4.0.0
 
 Trees can be smaller and directory sizes can drop compared to 3.x because of the symlink changes below. See [MIGRATION.md](MIGRATION.md) for upgrade steps.
