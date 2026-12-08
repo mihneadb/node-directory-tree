@@ -1,6 +1,6 @@
 {
   "name": "directory-tree",
-  "version": "3.9.0",
+  "version": "4.0.0",
   "description": "Convert a directory tree to a JS object.",
   "repository": {
     "type": "git",
