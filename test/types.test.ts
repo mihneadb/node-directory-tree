@@ -268,6 +268,18 @@ const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 // @ts-expect-error synthetic attribute is not a StatsDataKey
 const syntheticStatKey: dirTree.StatsDataKey = 'extension';
 
+const withMatchSingle: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  match: /\.info\.mp3$/,
+});
+const readonlyMatches: readonly RegExp[] = [/\.d\.ts$/, /^index\./];
+const withMatchReadonly: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  match: readonlyMatches,
+});
+// @ts-expect-error match expects RegExp or readonly RegExp[]
+dirTree('./test/test_data', { match: '*.txt' });
+// @ts-expect-error match array elements must be RegExp
+dirTree('./test/test_data', { match: [/ok/, 'bad'] });
+
 const withSortBool: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: true });
 const byNameDesc: dirTree.DirectoryTreeComparator = (a, b) => b.name.localeCompare(a.name);
 const withSortFn: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: byNameDesc });
@@ -276,6 +288,8 @@ dirTree('./test/test_data', { sort: 'name' });
 
 void [
   nullableBasic,
+  withMatchSingle,
+  withMatchReadonly,
   withSortBool,
   withSortFn,
   nonNullBasic,

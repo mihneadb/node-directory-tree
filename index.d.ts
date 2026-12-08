@@ -34,6 +34,7 @@ declare namespace directoryTree {
   export interface DirectoryTreeOptions {
     normalizePath?: boolean;
     exclude?: RegExp | readonly RegExp[];
+    match?: RegExp | readonly RegExp[];
     attributes?: readonly (StatsDataKey | "type" | "extension")[];
     extensions?: RegExp;
     /** Defaults to false. */
