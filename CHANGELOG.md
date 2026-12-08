@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 4.1.0
+
+### Added
+
+- Add `sort` option (`boolean | ((a, b) => number)`) to sort each directory's `children` deterministically by `name` or with a custom comparator.
+
 ## 4.0.0
 
 Trees can be smaller and directory sizes can drop compared to 3.x because of the symlink changes below. See [MIGRATION.md](MIGRATION.md) for upgrade steps.

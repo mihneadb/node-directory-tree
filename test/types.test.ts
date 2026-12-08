@@ -268,8 +268,16 @@ const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 // @ts-expect-error synthetic attribute is not a StatsDataKey
 const syntheticStatKey: dirTree.StatsDataKey = 'extension';
 
+const withSortBool: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: true });
+const byNameDesc: dirTree.DirectoryTreeComparator = (a, b) => b.name.localeCompare(a.name);
+const withSortFn: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: byNameDesc });
+// @ts-expect-error sort must be boolean or comparator
+dirTree('./test/test_data', { sort: 'name' });
+
 void [
   nullableBasic,
+  withSortBool,
+  withSortFn,
   nonNullBasic,
   optionalChildren,
   treeWithoutType,
