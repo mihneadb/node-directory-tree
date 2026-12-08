@@ -150,19 +150,21 @@ describe('traversal options', () => {
     });
 
     it('skips ancestor symlinks against canonical ancestors inside realRoot without outside realpath calls', function () {
-      if (process.platform === 'win32') this.skip();
       const inside = path.join(root, '..inside');
       const sub = path.join(inside, 'sub');
-      const decoy = path.join(temp, '..inside');
       fs.mkdirSync(sub);
-      fs.mkdirSync(decoy);
       fs.symlinkSync(sub, path.join(inside, 'to-sub'), 'dir');
       fs.symlinkSync(inside, path.join(inside, 'back'), 'dir');
-      fs.symlinkSync(decoy, path.join(decoy, 'to-sub'), 'dir');
 
       const link = path.join(temp, 'nested-link');
       fs.symlinkSync(inside, link, 'dir');
-      const input = [link, '..', '..inside'].join(path.sep);
+      let input = link;
+      if (process.platform !== 'win32') {
+        const decoy = path.join(temp, '..inside');
+        fs.mkdirSync(decoy);
+        fs.symlinkSync(decoy, path.join(decoy, 'to-sub'), 'dir');
+        input = [link, '..', '..inside'].join(path.sep);
+      }
       const realInput = fs.realpathSync.native(input);
 
       const origNative = fs.realpathSync.native;
