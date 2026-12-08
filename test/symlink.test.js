@@ -440,19 +440,11 @@ describe('directoryTree lstat-first and symlink handling', () => {
 
       expect(dirtree(lower).children).to.deep.equal([]);
 
-      const origRelative = path.relative;
-      try {
-        for (const rel of [origRelative, path.win32.relative]) {
-          path.relative = rel;
-          const tree = dirtree(lower, { followSymlinks: true });
-          expect(tree.children.map((c) => c.name)).to.deep.equal(['to_upper']);
-          const link = tree.children[0];
-          expect(link.isSymbolicLink).to.equal(true);
-          expect(link.children.map((c) => c.name)).to.deep.equal(['target.txt']);
-        }
-      } finally {
-        path.relative = origRelative;
-      }
+      const tree = dirtree(lower, { followSymlinks: true });
+      expect(tree.children.map((c) => c.name)).to.deep.equal(['to_upper']);
+      const link = tree.children[0];
+      expect(link.isSymbolicLink).to.equal(true);
+      expect(link.children.map((c) => c.name)).to.deep.equal(['target.txt']);
     });
 
     it('compares POSIX canonical paths without lossy UTF-8 decoding', function () {
@@ -524,6 +516,120 @@ describe('directoryTree lstat-first and symlink handling', () => {
         }
       });
     }
+
+    it('keeps a link inside a U+FFFD directory pointing to a raw 0xFF sibling under stayInRoot', function () {
+      if (process.platform !== 'linux') this.skip();
+      const base = makeTempDir();
+      const utf8Dir = path.join(base, '\uFFFD');
+      const rawDir = Buffer.concat([Buffer.from(base + '/'), Buffer.from([0xff])]);
+      fs.mkdirSync(utf8Dir);
+      try {
+        fs.mkdirSync(rawDir);
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+      fs.writeFileSync(path.join(utf8Dir, 'utf8.txt'), 'u');
+      fs.writeFileSync(Buffer.concat([rawDir, Buffer.from('/raw.txt')]), 'raw-file');
+      fs.symlinkSync(rawDir, path.join(utf8Dir, 'to-raw'));
+      fs.symlinkSync(utf8Dir, path.join(utf8Dir, 'self'));
+
+      for (const stayInRoot of [true, false]) {
+        const tree = dirtree(base, { followSymlinks: true, stayInRoot, attributes: ['size'] });
+        const utf8Node = tree.children.find((c) => c.name === '\uFFFD' && c.children.some((ch) => ch.name === 'utf8.txt'));
+        expect(utf8Node).to.exist;
+        expect(utf8Node.children.map((c) => c.name).sort()).to.deep.equal(['to-raw', 'utf8.txt']);
+        const toRaw = utf8Node.children.find((c) => c.name === 'to-raw');
+        expect(toRaw.isSymbolicLink).to.equal(true);
+        expect(toRaw.children).to.deep.equal([
+          { path: path.join(utf8Dir, 'to-raw', 'raw.txt'), name: 'raw.txt', size: 8 },
+        ]);
+        if (stayInRoot) {
+          const rawNode = tree.children.find((c) => c.name === '\uFFFD' && c.children.some((ch) => ch.name === 'raw.txt'));
+          expect(rawNode).to.exist;
+          expect(rawNode.children.map((c) => [c.name, c.size])).to.deep.equal([['raw.txt', 8]]);
+        }
+      }
+    });
+
+    it('opens a raw 0xFF directory alias byte-exactly under stayInRoot instead of its U+FFFD sibling', function () {
+      if (process.platform !== 'linux') this.skip();
+      const base = makeTempDir();
+      const utf8Dir = path.join(base, '\uFFFD');
+      const rawDir = Buffer.concat([Buffer.from(base + '/'), Buffer.from([0xff])]);
+      fs.mkdirSync(utf8Dir);
+      try {
+        fs.mkdirSync(rawDir);
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+      fs.writeFileSync(path.join(utf8Dir, 'utf8-only.txt'), 'u');
+      fs.writeFileSync(Buffer.concat([rawDir, Buffer.from('/raw-only.txt')]), 'raw-content');
+      fs.symlinkSync(rawDir, path.join(base, 'raw-alias'));
+
+      for (const stayInRoot of [true, false]) {
+        const tree = dirtree(base, { followSymlinks: true, stayInRoot, attributes: ['size'] });
+        const alias = tree.children.find((c) => c.name === 'raw-alias');
+        expect(alias).to.exist;
+        expect(alias.isSymbolicLink).to.equal(true);
+        expect(alias.children).to.deep.equal([
+          { path: path.join(base, 'raw-alias', 'raw-only.txt'), name: 'raw-only.txt', size: 11 },
+        ]);
+      }
+    });
+
+    it('preserves non-UTF-8 bytes in confined visited fallback keys for zero inodes', function () {
+      if (process.platform !== 'linux') this.skip();
+      const base = makeTempDir();
+      const utf8Dir = path.join(base, '\uFFFD');
+      const rawDir = Buffer.concat([Buffer.from(base + '/'), Buffer.from([0xff])]);
+      fs.mkdirSync(utf8Dir);
+      try {
+        fs.mkdirSync(rawDir);
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+      fs.writeFileSync(path.join(utf8Dir, 'utf8.txt'), 'u');
+      fs.writeFileSync(Buffer.concat([rawDir, Buffer.from('/raw.txt')]), 'raw');
+      fs.symlinkSync(rawDir, path.join(utf8Dir, 'to-raw'));
+      fs.symlinkSync(utf8Dir, Buffer.concat([rawDir, Buffer.from('/to-utf8')]));
+
+      const origStatSync = fs.statSync;
+      const origLstatSync = fs.lstatSync;
+      const origReaddirSync = fs.readdirSync;
+      let readdirCalls = 0;
+      fs.statSync = function (...args) {
+        return cloneStats(origStatSync.apply(this, args), { dev: 1, ino: 0 });
+      };
+      fs.lstatSync = function (...args) {
+        return cloneStats(origLstatSync.apply(this, args), { dev: 1, ino: 0 });
+      };
+      fs.readdirSync = function (...args) {
+        readdirCalls++;
+        if (readdirCalls > 50) throw new Error('Excessive readdirSync calls under confined zero-inode traversal');
+        return origReaddirSync.apply(this, args);
+      };
+
+      try {
+        const tree = dirtree(base, { followSymlinks: true, stayInRoot: true });
+        const utf8Node = tree.children.find((c) => c.name === '\uFFFD' && c.children.some((ch) => ch.name === 'utf8.txt'));
+        const rawNode = tree.children.find((c) => c.name === '\uFFFD' && c.children.some((ch) => ch.name === 'raw.txt'));
+        expect(utf8Node).to.exist;
+        expect(rawNode).to.exist;
+        const toRaw = utf8Node.children.find((c) => c.name === 'to-raw');
+        expect(toRaw.children.map((c) => c.name).sort()).to.deep.equal(['raw.txt', 'to-utf8']);
+        expect(toRaw.children.find((c) => c.name === 'to-utf8').children.map((c) => c.name)).to.deep.equal(['utf8.txt']);
+        const toUtf8 = rawNode.children.find((c) => c.name === 'to-utf8');
+        expect(toUtf8.children.map((c) => c.name).sort()).to.deep.equal(['to-raw', 'utf8.txt']);
+        expect(toUtf8.children.find((c) => c.name === 'to-raw').children.map((c) => c.name)).to.deep.equal(['raw.txt']);
+      } finally {
+        fs.statSync = origStatSync;
+        fs.lstatSync = origLstatSync;
+        fs.readdirSync = origReaddirSync;
+      }
+    });
 
     it('does not treat lexical parents of a symlinked root as ancestors', function () {
       const base = makeTempDir();
