@@ -314,6 +314,19 @@ describe('directoryTree.async', () => {
     expect(fileA.size).to.equal(undefined);
   });
 
+  it('preserves forEach semantics for attributes (e.g. Set) in sync and async', async () => {
+    const attrs = new Set(['type', 'size']);
+    const syncTree = dirtree(tmpDir, { attributes: attrs });
+    const asyncTree = await dirtree.async(tmpDir, { attributes: attrs });
+
+    expect(syncTree.type).to.equal('directory');
+    expect(syncTree.size).to.be.a('number');
+    expect(asyncTree).to.deep.equal(syncTree);
+    const fileA = asyncTree.children.find(c => c.name === 'a.txt');
+    expect(fileA.type).to.equal('file');
+    expect(fileA.size).to.equal(5);
+  });
+
   it('rejects with TypeError for invalid options', async () => {
     for (const opts of [
       { exclude: 'bad' },
