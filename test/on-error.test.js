@@ -105,10 +105,9 @@ describe('onError option', () => {
 
     // 2. Confined symlink realpath failure under stayInRoot + followSymlinks
     const linkPath = path.join(tmpDir, 'dir_link');
-    fs.symlinkSync(path.join(tmpDir, 'sub'), linkPath);
-    const resolvedLink = path.resolve(linkPath);
+    fs.symlinkSync(path.join(tmpDir, 'sub'), linkPath, 'dir');
     fs.realpathSync.native = function (p, ...args) {
-      if (path.resolve(String(p)) === resolvedLink) {
+      if (path.basename(String(p)) === 'dir_link') {
         const err = new Error('Simulated ELOOP');
         err.code = 'ELOOP';
         throw err;
@@ -132,13 +131,13 @@ describe('onError option', () => {
     const originalStatSync = fs.statSync;
     fs.statSync = function (p, ...args) {
       const s = originalStatSync.apply(this, [p, ...args]);
-      if (path.resolve(String(p)) === resolvedLink) {
+      if (path.basename(String(p)) === 'dir_link') {
         return Object.assign(Object.create(Object.getPrototypeOf(s)), s, { ino: 0 });
       }
       return s;
     };
     fs.realpathSync.native = function (p, ...args) {
-      if (path.resolve(String(p)) === resolvedLink) {
+      if (path.basename(String(p)) === 'dir_link') {
         const err = new Error('Simulated EACCES');
         err.code = 'EACCES';
         throw err;
