@@ -12,7 +12,7 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 - Add a package `exports` map exposing only the CommonJS entry point (`.`) and `./package.json`. Deep imports such as `directory-tree/lib/directory-tree` are blocked; `import dirTree from 'directory-tree'` works via Node's CommonJS interop.
 - `followSymlinks` now defaults to `false`; only an explicit `followSymlinks: true` follows symbolic links, and a symlink root returns `null` by default.
 - CLI: add `--follow-symlinks`. Without it, passing a symlink as the root path fails with an error naming `--follow-symlinks`.
-- Skip directory symlinks pointing to the walk root, the link's own containing directory, or any physical ancestor of it at any depth, even with `followSymlinks: true`.
+- Skip directory symlinks to the walk root, and (when resolvable with `fs.realpathSync.native`) to their containing directory or a physical ancestor, even with `followSymlinks: true` (see [README.md](README.md#options)).
 - Remove the 3.x deprecation warnings (`DIRTREE_DEP001`–`DIRTREE_DEP003`).
 
 ### Breaking (Types)
@@ -20,7 +20,7 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 - Return `DirectoryTree | null` instead of `DirectoryTree`, and make `DirectoryTree.type` optional.
 - Export `StatsDataKey` on the `directoryTree` namespace (`dirTree.StatsDataKey`).
 - Accept `null` for `options`.
-- Type `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` as `readonly` arrays.
+- Type the array form of `DirectoryTreeOptions.exclude` (`RegExp | readonly RegExp[]`) and `DirectoryTreeOptions.attributes` as `readonly` arrays.
 
 ### Fixed
 
