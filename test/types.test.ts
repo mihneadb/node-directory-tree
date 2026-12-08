@@ -268,8 +268,48 @@ const invalidStatKey: dirTree.StatsDataKey = 'isFile';
 // @ts-expect-error synthetic attribute is not a StatsDataKey
 const syntheticStatKey: dirTree.StatsDataKey = 'extension';
 
+const withMatchSingle: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  match: /\.info\.mp3$/,
+});
+const readonlyMatches: readonly RegExp[] = [/\.d\.ts$/, /^index\./];
+const withMatchReadonly: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  match: readonlyMatches,
+});
+// @ts-expect-error match expects RegExp or readonly RegExp[]
+dirTree('./test/test_data', { match: '*.txt' });
+// @ts-expect-error match array elements must be RegExp
+dirTree('./test/test_data', { match: [/ok/, 'bad'] });
+
+const withSortBool: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: true });
+const withSortFalse: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: false });
+const withSortNull: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: null });
+const withSortUndefined: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: undefined });
+const byNameDesc: dirTree.DirectoryTreeComparator = (a, b) => b.name.localeCompare(a.name);
+const withSortFn: dirTree.DirectoryTree | null = dirTree('./test/test_data', { sort: byNameDesc });
+// @ts-expect-error sort must be boolean or comparator
+dirTree('./test/test_data', { sort: 'name' });
+
+const errorHandler: dirTree.DirectoryTreeErrorCallback = (err, itemPath) => {
+  const code: string | undefined = err.code;
+  void [code, itemPath];
+};
+const withOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: errorHandler,
+});
+const withNullOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: null,
+});
+const withUndefinedOnError: dirTree.DirectoryTree | null = dirTree('./test/test_data', {
+  onError: undefined,
+});
+// @ts-expect-error onError must be a callback or null
+dirTree('./test/test_data', { onError: true });
+
 const asyncTreePromise: Promise<dirTree.DirectoryTree | null> = dirTree.async('./test/test_data', {
   attributes: ['size', 'type'],
+  match: /\.txt$/,
+  sort: true,
+  onError: errorHandler,
 });
 const asyncCustomPromise: Promise<dirTree.DirectoryTree<CustomFields> | null> = dirTree.async(
   './test/test_data',
@@ -282,6 +322,16 @@ const asyncCustomPromise: Promise<dirTree.DirectoryTree<CustomFields> | null> = 
 
 void [
   nullableBasic,
+  withMatchSingle,
+  withMatchReadonly,
+  withSortBool,
+  withSortFalse,
+  withSortNull,
+  withSortUndefined,
+  withSortFn,
+  withOnError,
+  withNullOnError,
+  withUndefinedOnError,
   asyncTreePromise,
   asyncCustomPromise,
   nonNullBasic,

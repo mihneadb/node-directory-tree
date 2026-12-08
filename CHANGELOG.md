@@ -2,11 +2,29 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 4.4.0
+
+### Added
+
+- Add `dirTree.async(path, options, onEachFile, onEachDirectory)` for non-blocking `Promise`-based directory traversal (with full option parity and async callback support).
+
+## 4.3.0
+
+### Added
+
+- Add `onError` option (`(err, path) => void`) to observe skipped filesystem errors (such as permission errors, vanished directories, or broken followed symlinks).
+
+## 4.2.0
+
+### Added
+
+- Add `sort` option (`boolean | ((a, b) => number)`) to sort each directory's `children` deterministically by `name` or with a custom comparator.
+
 ## 4.1.0
 
 ### Added
 
-- Add `dirTree.async(path, options, onEachFile, onEachDirectory)` for non-blocking `Promise`-based directory traversal (with support for async callbacks).
+- Add `match` option (`RegExp | readonly RegExp[]`) to filter files by filename, including multi-part extensions (for example `/\.info\.mp3$/` or `/\.d\.ts$/`).
 
 ## 4.0.0
 

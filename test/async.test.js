@@ -31,9 +31,12 @@ describe('directoryTree.async', () => {
     expect(asyncTree).to.deep.equal(testTree);
   });
 
-  it('matches synchronous output across exclude, extensions, depth, and maxEntries', async () => {
+  it('matches synchronous output across exclude, extensions, match, sort, depth, and maxEntries', async () => {
     const cases = [
       { extensions: /\.txt$/, attributes: ['size', 'type', 'extension'] },
+      { match: [/^a\./, /\.txt$/], attributes: ['type'] },
+      { sort: true, attributes: ['type'] },
+      { sort: (a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0) },
       { exclude: [/sub/], attributes: ['type'] },
       { depth: 0, attributes: ['size', 'type'] },
       { depth: 1, attributes: ['size', 'type'] },
@@ -46,6 +49,28 @@ describe('directoryTree.async', () => {
       const asyncTree = await dirtree.async(tmpDir, opts);
       expect(asyncTree).to.deep.equal(syncTree);
     }
+  });
+
+  it('supports onError for skipped errors and skips onError for excluded paths', async () => {
+    const missing = path.join(tmpDir, 'missing\\nested');
+    const errors = [];
+    const res = await dirtree.async(missing, {
+      normalizePath: true,
+      onError: async (err, reportedPath) => {
+        await new Promise(resolve => setTimeout(resolve, 1));
+        errors.push({ code: err.code, path: reportedPath });
+      },
+    });
+    expect(res).to.equal(null);
+    expect(errors).to.deep.equal([{ code: 'ENOENT', path: missing.replace(/\\/g, '/') }]);
+
+    const excludedErrors = [];
+    const excludedRes = await dirtree.async(path.join(tmpDir, 'ignored-missing'), {
+      exclude: /ignored-missing/,
+      onError: (err, reportedPath) => excludedErrors.push({ code: err.code, path: reportedPath }),
+    });
+    expect(excludedRes).to.equal(null);
+    expect(excludedErrors).to.deep.equal([]);
   });
 
   it('awaits async onEachFile and onEachDirectory callbacks', async () => {
@@ -83,8 +108,8 @@ describe('directoryTree.async', () => {
     const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'directory-tree-async-outside-'));
     try {
       fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret');
-      fs.symlinkSync(outsideDir, path.join(tmpDir, 'out_link'));
-      fs.symlinkSync(tmpDir, path.join(tmpDir, 'sub', 'loop_link'));
+      fs.symlinkSync(outsideDir, path.join(tmpDir, 'out_link'), 'dir');
+      fs.symlinkSync(tmpDir, path.join(tmpDir, 'sub', 'loop_link'), 'dir');
 
       // Default followSymlinks: false skips both links
       const defaultTree = await dirtree.async(tmpDir);
@@ -151,7 +176,14 @@ describe('directoryTree.async', () => {
   });
 
   it('rejects with TypeError for invalid options', async () => {
-    for (const opts of [{ exclude: 'bad' }, { extensions: 'bad' }, { maxEntries: 0 }]) {
+    for (const opts of [
+      { exclude: 'bad' },
+      { extensions: 'bad' },
+      { match: 'bad' },
+      { sort: 'name' },
+      { onError: true },
+      { maxEntries: 0 },
+    ]) {
       let caught = null;
       try {
         await dirtree.async(tmpDir, opts);
