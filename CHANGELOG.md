@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 4.2.0
+
+### Added
+
+- Add `sort` option (`boolean | ((a, b) => number)`) to sort each directory's `children` deterministically by `name` or with a custom comparator.
+
 ## 4.1.0
 
 ### Added

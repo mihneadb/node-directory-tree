@@ -42,7 +42,13 @@ declare namespace directoryTree {
     stayInRoot?: boolean;
     maxEntries?: number;
     depth?: number;
+    sort?: boolean | DirectoryTreeComparator | null | undefined;
   }
+
+  export type DirectoryTreeComparator = (
+    a: DirectoryTree,
+    b: DirectoryTree
+  ) => number;
 
   export type DirectoryTreeCallback<TCustom extends Record<string, any> = Record<string, any>> = (
     item: DirectoryTree<TCustom>,
