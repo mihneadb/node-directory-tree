@@ -370,7 +370,6 @@ describe('directoryTree lstat-first and symlink handling', () => {
       makeSymlink(this, root, rootLink, 'dir');
 
       for (const opts of [
-        undefined,
         {},
         { followSymlinks: undefined },
         { followSymlinks: false },
@@ -381,7 +380,7 @@ describe('directoryTree lstat-first and symlink handling', () => {
         const dirs = [];
         const tree = dirtree(
           root,
-          opts === undefined ? { attributes: ['size', 'type'], maxEntries: 1 } : { ...opts, attributes: ['size', 'type'], maxEntries: 1 },
+          { ...opts, attributes: ['size', 'type'], maxEntries: 1 },
           (item) => files.push(item.name),
           (item) => dirs.push(item.name)
         );
@@ -674,6 +673,38 @@ describe('directoryTree lstat-first and symlink handling', () => {
           expect(child.name).to.equal('\uFFFD');
           expect(child.path).to.equal(utf8File);
         }
+      }
+    });
+
+    it('skips ancestor symlinks from relative . and ./ roots when enumeration switches to Buffers', function () {
+      if (process.platform !== 'linux') this.skip();
+      const outer = makeTempDir();
+      fs.writeFileSync(path.join(outer, 'outside.txt'), 'escape');
+      const work = path.join(outer, 'work');
+      fs.mkdirSync(work);
+      fs.writeFileSync(path.join(work, '\uFFFD'), 'u');
+      const rawFile = Buffer.concat([Buffer.from(work + '/'), Buffer.from([0xff])]);
+      try {
+        fs.writeFileSync(rawFile, 'raw-bytes');
+      } catch (error) {
+        if (['EILSEQ', 'EINVAL', 'EPERM', 'EACCES'].includes(error.code)) this.skip();
+        throw error;
+      }
+      fs.symlinkSync('..', path.join(work, 'up'));
+
+      const prevCwd = process.cwd();
+      process.chdir(work);
+      try {
+        for (const rootInput of ['.', './']) {
+          for (const stayInRoot of [false, true]) {
+            const tree = dirtree(rootInput, { followSymlinks: true, stayInRoot, attributes: ['size'] });
+            expect(tree.children.some((c) => c.name === 'up')).to.equal(false);
+            expect(tree.children.map((c) => c.name)).to.deep.equal(['\uFFFD', '\uFFFD']);
+            expect(tree.children.map((c) => c.size).sort((a, b) => a - b)).to.deep.equal([1, 9]);
+          }
+        }
+      } finally {
+        process.chdir(prevCwd);
       }
     });
 
