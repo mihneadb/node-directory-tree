@@ -249,6 +249,42 @@ describe('directoryTree.async', () => {
     }
   });
 
+  it('anchors Windows drive-rooted paths (including //tree and ///tree) to invocation drive while keeping UNC and drive paths', async () => {
+    const originalPlatformDesc = Object.getOwnPropertyDescriptor(process, 'platform');
+    const originalCwd = process.cwd;
+    const originalLstat = fs.promises.lstat;
+    const seen = [];
+
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    process.cwd = () => 'D:\\work\\proj';
+    fs.promises.lstat = async function (p) {
+      seen.push(p);
+      const err = new Error('ENOENT');
+      err.code = 'ENOENT';
+      throw err;
+    };
+
+    try {
+      await dirtree.async('\\tree');
+      await dirtree.async('//tree');
+      await dirtree.async('///tree');
+      await dirtree.async('\\\\server\\share\\tree');
+      await dirtree.async('C:\\abs\\tree');
+    } finally {
+      Object.defineProperty(process, 'platform', originalPlatformDesc);
+      process.cwd = originalCwd;
+      fs.promises.lstat = originalLstat;
+    }
+
+    expect(seen).to.deep.equal([
+      'D:\\tree',
+      'D://tree',
+      'D:///tree',
+      '\\\\server\\share\\tree',
+      'C:\\abs\\tree',
+    ]);
+  });
+
   it('returns null and invokes onError for an empty path, matching sync behavior', async () => {
     const syncErrors = [];
     const asyncErrors = [];
