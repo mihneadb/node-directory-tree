@@ -4,7 +4,7 @@ Versions follow [semver](https://semver.org). Each entry lists what changed for 
 
 ## 4.0.0
 
-Trees can be smaller than in 3.x because symbolic links are no longer followed by default, and symlinks to ancestor directories are skipped even when following links. See [MIGRATION.md](MIGRATION.md) for upgrade steps.
+Trees can be smaller than in 3.x because symbolic links are no longer followed by default, and directory symlinks below the root that point back to the walk root or a containing directory are skipped even when following links. See [MIGRATION.md](MIGRATION.md) for upgrade steps.
 
 ### Breaking
 
@@ -12,7 +12,7 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 - Add a package `exports` map exposing only the CommonJS entry point (`.`) and `./package.json`. Deep imports such as `directory-tree/lib/directory-tree` are blocked; `import dirTree from 'directory-tree'` works via Node's CommonJS interop.
 - `followSymlinks` now defaults to `false`; only an explicit `followSymlinks: true` follows symbolic links, and a symlink root returns `null` by default.
 - CLI: add `--follow-symlinks`. Without it, passing a symlink as the root path fails with an error naming `--follow-symlinks`.
-- Skip directory symlinks to the walk root, and (when resolvable with `fs.realpathSync.native`) to their containing directory or a physical ancestor, even with `followSymlinks: true` (see [README.md](README.md#options)).
+- Skip directory symlinks below the root that point back to the walk root or to a directory containing the link, even with `followSymlinks: true` (see [README.md](README.md#limitations)).
 - Remove the 3.x deprecation warnings (`DIRTREE_DEP001`–`DIRTREE_DEP003`).
 
 ### Breaking (Types)
@@ -24,7 +24,7 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 
 ### Fixed
 
-- On POSIX, read entries with invalid UTF-8 names using their exact raw bytes instead of decoded strings, so they are listed (with `U+FFFD` in `name` and `path` for undecodable bytes) rather than dropped or confused with a literal `U+FFFD` sibling. Reported `name`/`path` strings for such entries can collide with siblings and cannot be used as unique keys or round-tripped to the filesystem.
+- On POSIX, read directory entries with invalid UTF-8 names using raw byte paths so they are typically listed (with `U+FFFD` for undecodable bytes) instead of dropped or confused with a literal `U+FFFD` sibling; see [README.md](README.md#limitations) for collisions and path caveats.
 
 ## 3.9.0
 
