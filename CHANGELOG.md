@@ -22,6 +22,10 @@ Trees can be smaller than in 3.x because symbolic links are no longer followed b
 - Accept `null` for `options`.
 - Type `DirectoryTreeOptions.exclude` and `DirectoryTreeOptions.attributes` as `readonly` arrays.
 
+### Fixed
+
+- On POSIX, read entries with invalid UTF-8 names using their exact raw bytes instead of decoded strings, so they are listed (with `U+FFFD` in `name` and `path` for undecodable bytes) rather than dropped or confused with a literal `U+FFFD` sibling.
+
 ## 3.9.0
 
 ### Changed
