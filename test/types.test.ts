@@ -305,6 +305,29 @@ const withUndefinedOnError: dirTree.DirectoryTree | null = dirTree('./test/test_
 // @ts-expect-error onError must be a callback or null
 dirTree('./test/test_data', { onError: true });
 
+const collectedAsyncPaths: string[] = [];
+const asyncTreePromise: Promise<dirTree.DirectoryTree | null> = dirTree.async(
+  './test/test_data',
+  {
+    attributes: ['size', 'type'],
+    match: /\.txt$/,
+    sort: true,
+    onError: async (err, itemPath) => {
+      return `${err.code}:${itemPath}`;
+    },
+  },
+  (_item, itemPath) => collectedAsyncPaths.push(itemPath),
+  async (_item, itemPath) => collectedAsyncPaths.push(itemPath)
+);
+const asyncCustomPromise: Promise<dirTree.DirectoryTree<CustomFields> | null> = dirTree.async(
+  './test/test_data',
+  null,
+  async (item: dirTree.DirectoryTree<CustomFields>, itemPath) => {
+    item.custom = { id: itemPath };
+  },
+  null
+);
+
 void [
   nullableBasic,
   withMatchSingle,
@@ -317,6 +340,8 @@ void [
   withOnError,
   withNullOnError,
   withUndefinedOnError,
+  asyncTreePromise,
+  asyncCustomPromise,
   nonNullBasic,
   optionalChildren,
   treeWithoutType,

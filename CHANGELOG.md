@@ -2,6 +2,12 @@
 
 Versions follow [semver](https://semver.org). Each entry lists what changed for users.
 
+## 4.4.0
+
+### Added
+
+- Add `dirTree.async(path, options, onEachFile, onEachDirectory)` for non-blocking `Promise`-based directory traversal (with full option parity and async callback support).
+
 ## 4.3.0
 
 ### Added

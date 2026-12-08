@@ -22,6 +22,7 @@ describe('package exports', () => {
       const assert = require('assert');
       const dirTree = require('directory-tree');
       assert.strictEqual(typeof dirTree, 'function');
+      assert.strictEqual(typeof dirTree.async, 'function');
       assert.strictEqual(dirTree, require('./lib/directory-tree'));
     `]);
   });
@@ -31,9 +32,11 @@ describe('package exports', () => {
       import assert from 'assert';
       import { createRequire } from 'module';
       import path from 'path';
-      import dirTree from 'directory-tree';
+      import dirTree, { async as dirTreeAsync } from 'directory-tree';
       const require = createRequire(path.join(process.cwd(), 'package.json'));
       assert.strictEqual(typeof dirTree, 'function');
+      assert.strictEqual(typeof dirTree.async, 'function');
+      assert.strictEqual(dirTreeAsync, dirTree.async);
       assert.strictEqual(dirTree, require('./lib/directory-tree'));
     `]);
   });
