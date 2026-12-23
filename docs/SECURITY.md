@@ -19,6 +19,13 @@ handling of the generated tree are outside this scope. [README](../README.md) ·
   skips followed links whose targets fail to resolve or fall outside it.
   Concurrent filesystem changes can race the check. The CLI exposes
   `--follow-symlinks` without `stayInRoot`. [README security notes](../README.md#security-notes) · [CLI](../bin/index.js)
+- The library skips unreadable or vanished directories, broken symlinks,
+  entries whose `lstat` fails, and devices, FIFOs, and sockets. Files with
+  readable metadata can still be listed when their contents are unreadable.
+  Unexpected `readdir` errors propagate. [README security notes](../README.md#security-notes)
+- On POSIX, undecodable filename bytes are reported as `U+FFFD`. Reported
+  `name` and `path` values can collide with siblings and cannot serve as unique
+  keys or round-trip to the filesystem. [README limitations](../README.md#limitations)
 - Trees expose paths and names by default. Requested `attributes` are limited
   to supported tree fields and non-function `fs.Stats` data. Unknown names,
   methods, `__proto__`, `constructor`, and `prototype` are ignored.
@@ -27,8 +34,8 @@ handling of the generated tree are outside this scope. [README](../README.md) ·
   invalid `--exclude` syntax. Valid patterns run as supplied and can still
   cause regular expression denial of service (ReDoS). Avoid untrusted
   patterns, including CLI `--exclude` input. `depth` limits directory depth,
-  and `maxEntries` caps included entries below the root. Work per directory
-  remains uncapped. [README options](../README.md#options) · [README security notes](../README.md#security-notes) · [CLI](../bin/index.js)
+  and the library-only `maxEntries` option caps included entries below the root.
+  Work per directory remains uncapped. [README options](../README.md#options) · [README security notes](../README.md#security-notes) · [CLI](../bin/index.js)
 - The CLI writes JSON to standard output by default. With `--output`, it
   writes to the caller-supplied path and overwrites an existing file.
   Destination selection is the caller's responsibility. [README CLI](../README.md#cli) · [CLI](../bin/index.js)

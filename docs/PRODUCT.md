@@ -4,8 +4,8 @@
 
 `directory-tree` turns a filesystem tree into a JavaScript object. Developers
 can use the CommonJS API in Node.js, including from TypeScript, or invoke the
-CLI to generate JSON for scripts and build tooling. The package focuses on
-producing the tree, with options for filtering, traversal, and metadata.
+CLI to generate JSON. The package focuses on producing the tree, with options
+for filtering, traversal, and metadata.
 [README](../README.md) · [Package manifest](../package.json)
 
 ## Compatibility
@@ -26,8 +26,9 @@ producing the tree, with options for filtering, traversal, and metadata.
 ## Changes and releases
 
 - Run `npm run verify` for lint, tests, and type checks. Fix ESLint violations
-  without disabling rules. Every bug or security fix needs a regression test
-  that fails when the fix is reverted. [AGENTS.md](../AGENTS.md#verification)
+  without disabling rules. [AGENTS.md verification](../AGENTS.md#verification)
+- Every bug or security fix needs a regression test that fails when the fix is
+  reverted. [AGENTS.md rules](../AGENTS.md#rules)
 - Pin GitHub Actions to full commit SHAs with version comments and use
   least-privilege permissions. Keep secrets, tokens, private paths, and hostnames
   out of commits. [AGENTS.md](../AGENTS.md#rules)
